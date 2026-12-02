@@ -1,0 +1,88 @@
+---
+title: "Security Alert: 1 critical advisory affecting io.github.flytohub/flyto-core"
+description: "4 new security advisories across 1 MCP server, with severity and remediation for each."
+hook: "1 critical advisory just landed against 1 MCP server in the catalog. If one of them is in your client config, this is an action item."
+date: "2026-12-02"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+MCPpedia picked up 1 critical advisory affecting 1 catalogued MCP server in the last seven days. Details, and what to do about each, below.
+
+<StatGrid>
+  <Stat value="4" label="New Advisories" detail="Last 7 days" />
+  <Stat value="1" label="Critical" detail="Highest severity" />
+  <Stat value="1" label="Servers Affected" detail="In the catalog" />
+</StatGrid>
+
+<Callout type="warning">If you run any server listed here, treat this as an action item rather than a newsletter. Check the version you have deployed against the advisory before your next agent run.</Callout>
+
+<SectionLabel>The Advisories</SectionLabel>
+
+## CVE-2026-77316 — HIGH
+
+**Flyto2 Core: SSRF guard bypass via DNS rebinding (validate_url_ssrf resolves-then-connects without pinning)**
+
+Affects [io.github.flytohub/flyto-core](/s/io-github-flytohub-flyto-core).
+
+<ServerCardMini slug="io-github-flytohub-flyto-core" name="io.github.flytohub/flyto-core" />
+
+[MEDIUM] SSRF guard bypass via DNS rebinding — validate_url_ssrf resolves-then-connects without pinning **CWE:** CWE-918 (SSRF) / CWE-367 (TOCTOU). **CVSS v3.1:** `AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:L/A:N` = **6.8 Medium** (AC:H — needs attacker-controlled DNS with a low/zero TTL and to flip the answer between the guard's lookup and the connection's lookup; S:C — reaches internal/metadata services the guard is meant to block; C:H — e.g. cloud metadata credentials at 169.254.169.254). **Affec
+
+*Published 2026-11-20.*
+
+---
+
+## CVE-2026-77315 — HIGH
+
+**Flyto2 Core: http.paginate follows server-supplied next-page URLs (Link header / cursor) without SSRF revalidation**
+
+Affects [io.github.flytohub/flyto-core](/s/io-github-flytohub-flyto-core).
+
+<ServerCardMini slug="io-github-flytohub-flyto-core" name="io.github.flytohub/flyto-core" />
+
+`http.paginate` validates only the initial `base_url`, then follows server-supplied pagination targets (RFC 5988 `Link: rel="next"` headers, cursor/offset URLs) in a loop **without revalidating each follow-up URL**. An attacker's first-page response can point `next` at an internal address, causing a second-order SSRF whose internal body is aggregated into the returned items. Root Cause `src/core/modules/atomic/http/paginate.py:495` validates `base_url` (first URL only). The pagina
+
+*Published 2026-11-20.*
+
+---
+
+## CVE-2026-77313 — HIGH
+
+**Flyto2 Core: SSRF guard validates the resolved IP but connects by hostname, allowing DNS-rebinding TOCTOU**
+
+Affects [io.github.flytohub/flyto-core](/s/io-github-flytohub-flyto-core).
+
+<ServerCardMini slug="io-github-flytohub-flyto-core" name="io.github.flytohub/flyto-core" />
+
+`validate_url_ssrf` resolves the hostname, checks the IP against private ranges, then **discards the IP and returns the hostname URL string**. aiohttp performs a fresh, independent DNS resolution at connect time. An attacker controlling DNS for a hostname (TTL 0, alternating public IP and internal IP) passes validation on the first lookup and connects to the internal IP on the second — a classic check-then-use race. SECURITY_SSRF.md line 63 explicitly claims DNS-rebinding is prevented
+
+*Published 2026-11-20.*
+
+---
+
+## CVE-2026-77312 — CRITICAL
+
+**Flyto2 Core: Arbitrary file write via unguarded data.*/file.* modules (incomplete fix of CVE-2026-67429)**
+
+Affects [io.github.flytohub/flyto-core](/s/io-github-flytohub-flyto-core).
+
+<ServerCardMini slug="io-github-flytohub-flyto-core" name="io.github.flytohub/flyto-core" />
+
+[CRITICAL] Arbitrary file write via unguarded `data.*` / `file.*` write modules — incomplete fix of GHSA-2956 **CWE:** CWE-22 (Path Traversal) / CWE-73 (External Control of File Name or Path); impact reaches CWE-94 (code execution via file overwrite). **CVSS v3.1:** `AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H` = **9.3 Critical** (S:C because a write escapes the intended sandbox confinement into the host filesystem / other components). AV:N — reachable via the MCP server / recipe engine (`exe
+
+*Published 2026-11-20.*
+
+---
+
+## What to do
+
+1. Check which of these servers your client config actually loads — an MCP server you installed once and forgot still runs with the permissions you gave it.
+2. Upgrade to a patched version where the advisory names one.
+3. Where no patch exists, remove the server from your config until one does.
+
+Each affected server's page on MCPpedia carries its full advisory list and current security score.
+
+---
+
+*Compiled automatically from the MCPpedia catalog on 2026-12-02. Scores are the MCPpedia 0–100 rating — security, maintenance, efficiency, documentation and compatibility, weighted as described in the [scoring methodology](/methodology). Browse the full catalog at [mcppedia.org/servers](/servers), or compare any two servers side by side with the [comparison tool](/compare).*
