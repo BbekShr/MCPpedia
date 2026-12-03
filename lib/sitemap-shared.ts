@@ -345,6 +345,14 @@ function asSeekError(position: number, error: { message?: string }): Error {
   return new Error(`[sitemap] cursor seek failed at position ${position}: ${error.message ?? 'unknown error'}`)
 }
 
+// A failed page reads as a short page, which the walk takes to mean "the catalog
+// ends here" — a truncated shard served as a 200 and cached for a day. Fail
+// instead, for the same reason the seek does.
+function asWalkError(error: { message?: string }): Error {
+  console.error('[sitemap] chunk page failed', { error })
+  return new Error(`[sitemap] chunk page failed: ${error.message ?? 'unknown error'}`)
+}
+
 // Fetch a chunk of servers ordered by score_total descending.
 // Higher-scored servers go in chunk 0 so Google's first-pass crawl prioritizes
 // the better content. Paginated through Supabase to bypass the default 1k limit.
@@ -425,7 +433,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
         )
     }
 
-    const { data } = await query
+    const { data, error } = await query
+    if (error) throw asWalkError(error)
     const rows = (data ?? []) as unknown as ServerRow[]
     push(rows)
 
@@ -455,7 +464,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
       .limit(limit)
     if (slugCursor) query = query.gt('slug', slugCursor)
 
-    const { data } = await query
+    const { data, error } = await query
+    if (error) throw asWalkError(error)
     const rows = (data ?? []) as unknown as ServerRow[]
     push(rows)
     if (rows.length < limit) break

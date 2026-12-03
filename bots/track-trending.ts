@@ -10,6 +10,7 @@ config({ path: '.env.local' })
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
+import { crossesIndexFloor, revalidatePaths } from './lib/revalidate'
 import { staleTrendingIds, stripTrendingTags } from './lib/trending'
 
 const supabase = createAdminClient('bot-track-trending')
@@ -58,6 +59,7 @@ async function main() {
     const taggedIds: string[] = []
 
     const trending: Array<{ slug: string; name: string; gain: number; current: number }> = []
+    const crossedFloor: string[] = []
 
     for (const server of servers) {
       const parsed = parseGitHubUrl(server.github_url)
@@ -69,6 +71,7 @@ async function main() {
       const previousStars = server.github_stars || 0
       const currentStars = repo.stargazers_count
       const gain = currentStars - previousStars
+      if (crossesIndexFloor(previousStars, currentStars)) crossedFloor.push(`/s/${server.slug}`)
 
       // Always update star count; also update trending tag
       const tags = stripTrendingTags(server.tags)
@@ -105,6 +108,9 @@ async function main() {
       if (!error) untagged++
     }
     console.log(`Cleared ${untagged} stale trending tag(s)\n`)
+
+    // Pages whose indexability just changed must not keep a 30-day-old robots tag.
+    await revalidatePaths(crossedFloor)
 
     // Sort by gain
     trending.sort((a, b) => b.gain - a.gain)
