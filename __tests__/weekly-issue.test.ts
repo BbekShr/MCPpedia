@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
+  ALERT_MAX_ADVISORIES,
+  ALERT_MIN_STARS,
   PICK_MEMORY,
   PATCH_ITEM_COUNT,
   buildPatchDigest,
   isPickEligible,
   pickFinding,
   rankPicks,
+  selectAlertAdvisories,
   splitTrailingMeta,
   summarizeTools,
   type AdvisoryInput,
@@ -130,6 +133,35 @@ describe('buildPatchDigest', () => {
 
   it('handles an empty week', () => {
     expect(buildPatchDigest([])).toEqual({ totals: { advisories: 0, servers: 0, critical: 0, high: 0 }, items: [] })
+  })
+})
+
+describe('selectAlertAdvisories', () => {
+  const adv = (id: string, stars: number | null, over: { archived?: boolean; slug?: string | null } = {}): AdvisoryInput => ({
+    id,
+    severity: 'critical',
+    servers: { slug: over.slug === undefined ? `s-${id}` : over.slug, name: 'S', github_stars: stars, is_archived: over.archived ?? false },
+  })
+
+  it('drops advisories on servers below the adoption floor', () => {
+    const kept = selectAlertAdvisories([adv('a', 3), adv('b', ALERT_MIN_STARS), adv('c', null), adv('d', 9000)])
+    expect(kept.map(a => a.id)).toEqual(['b', 'd'])
+  })
+
+  it('drops archived servers and rows with no server', () => {
+    const orphan: AdvisoryInput = { id: 'orphan', severity: 'high', servers: null }
+    const kept = selectAlertAdvisories([adv('a', 5000, { archived: true }), orphan, adv('b', 5000, { slug: null }), adv('c', 5000)])
+    expect(kept.map(a => a.id)).toEqual(['c'])
+  })
+
+  it('reads the server from an array-shaped join', () => {
+    const joined: AdvisoryInput = { id: 'j', severity: 'high', servers: [{ slug: 'j', github_stars: 250, is_archived: false }] }
+    expect(selectAlertAdvisories([joined])).toHaveLength(1)
+  })
+
+  it('does not cap, so the caller can drop published advisories before capping', () => {
+    const real = Array.from({ length: ALERT_MAX_ADVISORIES + 4 }, (_, i) => adv(`r${i}`, 500))
+    expect(selectAlertAdvisories(real)).toHaveLength(ALERT_MAX_ADVISORIES + 4)
   })
 })
 
