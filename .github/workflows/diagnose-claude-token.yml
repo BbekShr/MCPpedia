@@ -50,6 +50,11 @@ jobs:
             *)              echo "prefix: not sk-ant-* - check this is setup-token output" ;;
           esac
 
+          # The type segment only (e.g. "sk-ant-oat01-"): it names the kind of
+          # credential and is the same for every key of that kind.
+          KIND=$(printf '%s' "${TOK}" | LC_ALL=C grep -oE '^sk-ant-[a-z]+[0-9]*-' || true)
+          echo "type segment: ${KIND:-unrecognised}"
+
           if printf '%s' "${TOK}" | LC_ALL=C grep -qE '[[:space:]]'; then
             echo "whitespace: PRESENT - a newline or space is embedded in the value"
           else
