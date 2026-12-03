@@ -95,11 +95,12 @@ const featuredKey = (s: FeaturedCandidate) => `${s.name}|${s.tagline ?? ''}`.toL
  */
 export function pickTopFeatured<T extends FeaturedCandidate>(
   candidates: T[],
-  pinned: T | null,
+  pinned: T | T[] | null,
   excludeSlug: string,
   count: number,
 ): T[] {
-  const seen = new Set(pinned ? [featuredKey(pinned)] : [])
+  if (count <= 0) return []
+  const seen = new Set((Array.isArray(pinned) ? pinned : pinned ? [pinned] : []).map(featuredKey))
   const picks: T[] = []
   for (const c of candidates) {
     if (c.slug === excludeSlug || seen.has(featuredKey(c))) continue
@@ -108,4 +109,40 @@ export function pickTopFeatured<T extends FeaturedCandidate>(
     if (picks.length === count) break
   }
   return picks
+}
+
+/**
+ * Collapse an advisory feed to one row per CVE.
+ *
+ * A dependency CVE is recorded once per server that ships the dependency, so
+ * the newest rows are routinely the same advisory four times over. The first
+ * row for each id is kept and `also_affects` counts the repeats seen in the
+ * window, which makes it a floor, not a total. `rows` must be newest first.
+ */
+export function dedupeAdvisories<
+  T extends { id: string; cve_id: string | null; also_affects: number },
+>(rows: T[], count: number): T[] {
+  const byKey = new Map<string, T>()
+  for (const row of rows) {
+    const key = row.cve_id ?? row.id
+    const kept = byKey.get(key)
+    if (kept) kept.also_affects += 1
+    else byKey.set(key, { ...row, also_affects: 0 })
+  }
+  return [...byKey.values()].slice(0, count)
+}
+
+/** Distinct advisories and distinct servers across a set of open advisory rows. */
+export function countOpenAdvisories(
+  rows: { cve_id: string | null; server_id: string }[],
+): { advisories: number; servers: number } {
+  const ids = new Set<string>()
+  const servers = new Set<string>()
+  let unnamed = 0
+  for (const row of rows) {
+    if (row.cve_id) ids.add(row.cve_id)
+    else unnamed += 1
+    servers.add(row.server_id)
+  }
+  return { advisories: ids.size + unnamed, servers: servers.size }
 }

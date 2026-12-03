@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { buildUseCaseTiles, buildCategoryTiles, pickTopFeatured } from '../home-tiles'
+import {
+  buildUseCaseTiles,
+  buildCategoryTiles,
+  pickTopFeatured,
+  dedupeAdvisories,
+  countOpenAdvisories,
+} from '../home-tiles'
 import { CATEGORIES } from '../constants'
 import { HOMEPAGE_USECASES } from '@/components/home/UseCases'
 
@@ -126,5 +132,54 @@ describe('pickTopFeatured', () => {
   it('keeps different projects that share a name but not a tagline', () => {
     const picks = pickTopFeatured([row('a', 'mcp-server', 'one'), row('b', 'mcp-server', 'two')], null, 'x', 2)
     expect(picks).toHaveLength(2)
+  })
+})
+
+describe('dedupeAdvisories', () => {
+  const adv = (id: string, cve_id: string | null) => ({ id, cve_id, also_affects: 0 })
+
+  it('keeps the first row per CVE and counts the repeats', () => {
+    const out = dedupeAdvisories(
+      [adv('1', 'CVE-1'), adv('2', 'CVE-1'), adv('3', 'CVE-2'), adv('4', 'CVE-1')],
+      5,
+    )
+    expect(out.map(a => [a.id, a.also_affects])).toEqual([
+      ['1', 2],
+      ['3', 0],
+    ])
+  })
+
+  it('treats rows without a CVE id as distinct, and stops at count', () => {
+    const out = dedupeAdvisories([adv('1', null), adv('2', null), adv('3', 'CVE-3')], 2)
+    expect(out.map(a => a.id)).toEqual(['1', '2'])
+  })
+
+  it('does not mutate its input', () => {
+    const rows = [adv('1', 'CVE-1'), adv('2', 'CVE-1')]
+    dedupeAdvisories(rows, 5)
+    expect(rows[0].also_affects).toBe(0)
+  })
+})
+
+describe('countOpenAdvisories', () => {
+  it('counts each CVE once and each server once', () => {
+    expect(
+      countOpenAdvisories([
+        { cve_id: 'CVE-1', server_id: 'a' },
+        { cve_id: 'CVE-1', server_id: 'b' },
+        { cve_id: 'CVE-2', server_id: 'a' },
+        { cve_id: null, server_id: 'c' },
+      ]),
+    ).toEqual({ advisories: 3, servers: 3 })
+  })
+})
+
+describe('pickTopFeatured with a list of pinned picks', () => {
+  it('skips a candidate that duplicates any pinned pick, and returns none for count 0', () => {
+    const s = (slug: string, name: string) => ({ slug, name, tagline: 't' })
+    const pinned = [s('a', 'A'), s('b', 'B')]
+    const candidates = [s('b2', 'B'), s('c', 'C')]
+    expect(pickTopFeatured(candidates, pinned, 'x', 2).map(p => p.slug)).toEqual(['c'])
+    expect(pickTopFeatured(candidates, pinned, 'x', 0)).toEqual([])
   })
 })

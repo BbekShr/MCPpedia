@@ -14,12 +14,16 @@ export interface FeaturedServer {
   github_stars: number
   npm_weekly_downloads: number
   transport: string[]
+  /** Editor's one-line reason, set only on hand-picked servers. */
+  good_for?: string
 }
 
 function FeaturedCard({ server, highlight }: { server: FeaturedServer; highlight?: string }) {
   const score = server.score_total || 0
   const color = gradeColor(score)
-  const tagline = stripTagline(server.tagline)
+  // A hand-picked server leads with the editor's line. The catalog tagline is
+  // scraped, and for a pick it is the weaker of the two (and sometimes wrong).
+  const tagline = server.good_for ?? stripTagline(server.tagline)
   const publisher = server.author_name || server.author_github || 'unknown'
 
   return (
@@ -74,7 +78,7 @@ function FeaturedCard({ server, highlight }: { server: FeaturedServer; highlight
             <Icon name="check" size={11} />
           </span>
           <span>
-            <b className="text-text-primary font-medium">Why this:</b> {highlight}
+            {highlight}
           </span>
         </div>
       )}
@@ -119,18 +123,18 @@ export default function Featured({
         <SectionHeader
           eyebrow="Editor's picks"
           title="Start here"
-          desc="Three servers we recommend if you're new - highest-scored, well-documented, and actively maintained."
+          desc="Six servers worth installing first. Hand-picked, then checked against the same score as everything else."
           right={
             <Link
               href="/servers?sort=score"
               className="text-[13px] text-accent inline-flex items-center gap-1"
             >
-              See all A-graded <Icon name="chevronR" size={12} />
+              Browse by score <Icon name="chevronR" size={12} />
             </Link>
           }
         />
         <div
-          className="grid grid-cols-1 md:grid-cols-3"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
           style={{ gap: 'var(--grid-gap)' }}
         >
           {servers.map(s => (

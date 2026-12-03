@@ -16,6 +16,7 @@ import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
 import { crossesIndexFloor, revalidatePaths } from './lib/revalidate'
 import { isDeniedNpmPackage, isImplausibleDownloadCount } from '../lib/npm-package-denylist'
+import { npmPackageBelongsToRepo } from '../lib/npm-ownership'
 
 const supabase = createAdminClient('bot-update-metadata')
 
@@ -140,14 +141,21 @@ async function main() {
     // whose npm_package is still `pnpm` (extract-install-info clears these,
     // but it may not have run yet) would otherwise be credited with pnpm's
     // ~177M weekly downloads and take over the homepage trending list.
+    //
+    // A package that names this server's own repo is exempt from both guards.
+    // They exist to catch a package scraped off someone else's README line, and
+    // they were also zeroing the two most-installed servers in the catalog:
+    // `chrome-devtools-mcp` (denylisted because other rows mis-claim it) and
+    // `@playwright/mcp` (~9.7M/wk, over the ceiling).
     let downloads = 0
-    if (server.npm_package && !isDeniedNpmPackage(server.npm_package)) {
+    const ownPackage = npmPackageBelongsToRepo(server.npm_package, server.github_url)
+    if (server.npm_package && (ownPackage || !isDeniedNpmPackage(server.npm_package))) {
       downloads = await fetchNpmDownloads(server.npm_package)
       // A figure this large did not come from this server: the package name was
       // scraped off a README's tooling line. Store 0 rather than the number,
       // so the row cannot rank on it even before extract-install-info clears
       // the bad name, and log it so the misses are visible.
-      if (isImplausibleDownloadCount(downloads)) {
+      if (!ownPackage && isImplausibleDownloadCount(downloads)) {
         console.warn(
           `  ${server.slug}: ignoring ${downloads.toLocaleString()}/wk from "${server.npm_package}" (implausible, package is almost certainly not this server's)`
         )
