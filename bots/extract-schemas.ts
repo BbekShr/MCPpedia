@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getReadme } from './lib/github'
-import { extractToolsWithRegex } from './lib/readme-extract'
+import { extractToolsWithRegex, isPlausibleToolName } from './lib/readme-extract'
 
 const supabase = createAdminClient('bot-extract-schemas')
 
@@ -37,6 +37,17 @@ const extractionSchema = z.object({
 
 type Extraction = z.infer<typeof extractionSchema>
 
+// How many READMEs went through the regex fallback instead of the model. This
+// ran at 100% for months without anyone noticing (the workflow's
+// ANTHROPIC_API_KEY secret was empty, and the only trace was a console.warn per
+// server), so it now lands in the run summary where the admin page shows it.
+let regexFallbacks = 0
+let warnedNoKey = false
+function regexFallback(readme: string): Extraction {
+  regexFallbacks++
+  return extractToolsWithRegex(readme)
+}
+
 function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
   const match = url.match(/github\.com\/([\w.-]+)\/([\w.-]+)/)
   if (!match) return null
@@ -48,8 +59,9 @@ function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
 async function extractToolsWithHaiku(readme: string): Promise<Extraction | null> {
   const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY
   if (!ANTHROPIC_API_KEY) {
-    console.warn('No ANTHROPIC_API_KEY — falling back to regex extraction')
-    return extractToolsWithRegex(readme)
+    if (!warnedNoKey) console.warn('No ANTHROPIC_API_KEY — every README in this run uses regex extraction')
+    warnedNoKey = true
+    return regexFallback(readme)
   }
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -83,7 +95,7 @@ ${readme.slice(0, 8000)}`,
 
   if (!res.ok) {
     console.error(`Haiku API error: ${res.status}`)
-    return extractToolsWithRegex(readme)
+    return regexFallback(readme)
   }
 
   const data = await res.json()
@@ -104,7 +116,7 @@ ${readme.slice(0, 8000)}`,
     }
   }
 
-  if (raw === undefined) return extractToolsWithRegex(readme)
+  if (raw === undefined) return regexFallback(readme)
 
   const parsed = extractionSchema.safeParse(raw)
   if (!parsed.success) {
@@ -116,7 +128,9 @@ ${readme.slice(0, 8000)}`,
     console.warn(`  Model returned a non-conforming shape (${parsed.error.issues[0]?.message}) — skipping`)
     return null
   }
-  return parsed.data
+  // The right shape is not the same as a real tool: drop entries whose name no
+  // client could call (a heading, a sentence).
+  return { ...parsed.data, tools: parsed.data.tools?.filter(t => isPlausibleToolName(t.name)) }
 }
 
 /**
@@ -222,8 +236,8 @@ async function main() {
 
   run.addProcessed(servers.length)
   run.addUpdated(extracted)
-  run.setSummary({ extracted, failed, skipped })
-  console.log(`\nDone. Extracted schemas for ${extracted} servers (${failed} failed, ${skipped} skipped on a bad model response).`)
+  run.setSummary({ extracted, failed, skipped, regexFallbacks })
+  console.log(`\nDone. Extracted schemas for ${extracted} servers (${failed} failed, ${skipped} skipped on a bad model response, ${regexFallbacks} via regex fallback).`)
   await run.finish()
   } catch (err) {
     await run.fail(String(err))

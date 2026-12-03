@@ -111,6 +111,20 @@ describe('fetchNpmRepositoryDirectory', () => {
     expect(await fetchNpmRepositoryDirectory('n8n')).toBeNull()
   })
 
+  // `npm_package` is often scraped off a README's tooling line. redamon was
+  // stored with `prisma`, and prisma's `packages/prisma` directory zeroed the
+  // stars of a repo that has nothing to do with it.
+  it('ignores the directory of a package published from a different repo', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => packument })))
+    expect(await fetchNpmRepositoryDirectory('x', 'https://github.com/samugit83/redamon')).toBeNull()
+    expect(await fetchNpmRepositoryDirectory('x', 'git+https://github.com/Facebook/react.git')).toBe('packages/eslint-plugin-react-hooks')
+  })
+
+  it('ignores a directory it cannot tie to the server repo (no repository url)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ repository: { directory: 'sub/pkg' } }) })))
+    expect(await fetchNpmRepositoryDirectory('x', 'https://github.com/acme/widget')).toBeNull()
+  })
+
   // A registry hiccup must read as "unknown", never as "monorepo package" —
   // the latter would zero a legitimate star count on a transient failure.
   it('returns null on a failed or throwing request', async () => {

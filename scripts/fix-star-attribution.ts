@@ -97,7 +97,7 @@ async function main() {
     const npmDirectory =
       shared > 1 || !row.npm_package
         ? null
-        : await fetchNpmRepositoryDirectory(row.npm_package)
+        : await fetchNpmRepositoryDirectory(row.npm_package, row.github_url)
 
     const verdict = decideStarAttribution({ npmDirectory, serversSharingRepo: shared })
     if (!verdict.attribute) toZero.push({ row, reason: verdict.reason })
