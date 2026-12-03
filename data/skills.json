@@ -3925,5 +3925,160 @@
     "install": {
       "manual": "Clone Agentchengfeng/chengfeng-videocut-skills and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
     }
+  },
+  {
+    "slug": "gstack",
+    "name": "Gstack",
+    "tagline": "Ship agent-written code you can trust: review, QA, a destructive-command guard and PRs that carry their own evidence, for Claude Code and other coding agents.",
+    "repo": "garrytan/gstack",
+    "github_url": "https://github.com/garrytan/gstack",
+    "author": "garrytan",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 143334,
+    "last_updated": "2026-12-03",
+    "category": "development-workflow",
+    "tags": ["agent-skills", "ai-agents", "claude-code", "code-review", "codex"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone garrytan/gstack and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "open-seo-mcp-claude-skills",
+    "name": "Open Seo MCP Claude Skills",
+    "tagline": "Claude skills for SEO audits, keyword research, rank tracking, and AI referral analysis using the Ryze AI MCP connector.",
+    "repo": "Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+    "github_url": "https://github.com/Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+    "homepage_url": "https://www.get-ryze.ai/how-to-connect-claude-to-google-meta-ads-mcp",
+    "author": "Ryze-AI-Adgent",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 10972,
+    "last_updated": "2026-12-03",
+    "category": "data",
+    "tags": ["ai-seo", "ai-visibility", "backlinks", "claude", "claude-code", "claude-skills"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone Ryze-AI-Adgent/open-seo-mcp-claude-skills and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "marketing-engineering-skills",
+    "name": "Marketing Engineering Skills",
+    "tagline": "Claude skills for marketing: 49 free marketing skills for Claude Code and claude.ai (Google Ads, Meta Ads, SEO, AI visibility) + the Ryze Google Ads MCP / Meta Ads MCP: claude mcp add ryze --transport",
+    "repo": "Ryze-AI-Adgent/marketing-engineering-skills",
+    "github_url": "https://github.com/Ryze-AI-Adgent/marketing-engineering-skills",
+    "homepage_url": "https://www.get-ryze.ai/how-to-connect-claude-to-google-meta-ads-mcp",
+    "author": "Ryze-AI-Adgent",
+    "author_type": "community",
+    "license": null,
+    "stars": 8701,
+    "last_updated": "2026-12-03",
+    "category": "marketing",
+    "tags": ["ai-visibility", "claude-code", "claude-desktop", "claude-marketing-skills", "claude-plugin", "claude-skills"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone Ryze-AI-Adgent/marketing-engineering-skills and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "pstack",
+    "name": "Pstack",
+    "tagline": "Use pstack with claude, codex, pi - Skills and principles for rigorous AI-assisted engineering",
+    "repo": "backnotprop/pstack",
+    "github_url": "https://github.com/backnotprop/pstack",
+    "author": "backnotprop",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 5869,
+    "last_updated": "2026-12-03",
+    "category": "other",
+    "tags": ["agent-skills", "agentskills", "ai-agents", "backnotprop", "claude-code", "claude-skills"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone backnotprop/pstack and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "huashu-motion",
+    "name": "Huashu Motion",
+    "tagline": "让你的agent一键直出商业级产品宣传片：会作曲，能指着画面改。Commercial-grade launch films by your coding agent — point at the frame to change it.",
+    "repo": "alchaincyf/huashu-motion",
+    "github_url": "https://github.com/alchaincyf/huashu-motion",
+    "homepage_url": "https://www.huasheng.ai/skills/huashu-motion/",
+    "author": "alchaincyf",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 3433,
+    "last_updated": "2026-11-23",
+    "category": "development-workflow",
+    "tags": ["agent-skills", "animation", "claude-code", "claude-code-skills", "claude-skills", "codex"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone alchaincyf/huashu-motion and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "vox-director",
+    "name": "Vox Director",
+    "tagline": "Turn one topic into a finished Vox-style paper-collage explainer/ad video — automated end to end on Atlas Cloud + ffmpeg. An agent skill.",
+    "repo": "Alisa0808/vox-director",
+    "github_url": "https://github.com/Alisa0808/vox-director",
+    "author": "Alisa0808",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 3382,
+    "last_updated": "2026-10-05",
+    "category": "other",
+    "tags": ["ai", "ai-video", "claude-code", "claude-skill", "collage-video", "dsh-plugin"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone Alisa0808/vox-director and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "claude-osint",
+    "name": "Claude OSINT",
+    "tagline": "8 Claude skills · 100+ recon capabilities · 80 secret-regex patterns · 80+ dorks · 9 read-only credential validators · 27 attack-path templates · ~10,000 lines of structured tradecraft. Drop-in SKILL.",
+    "repo": "elementalsouls/Claude-OSINT",
+    "github_url": "https://github.com/elementalsouls/Claude-OSINT",
+    "author": "elementalsouls",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 3228,
+    "last_updated": "2026-10-20",
+    "category": "other",
+    "tags": ["agentskills", "claude", "skills"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone elementalsouls/Claude-OSINT and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
+  },
+  {
+    "slug": "reanimate",
+    "name": "Reanimate",
+    "tagline": "A Claude Code skill that reverse-engineers any animation frame by frame, then proves the copy moves the same.",
+    "repo": "NiazMorshed2007/reanimate",
+    "github_url": "https://github.com/NiazMorshed2007/reanimate",
+    "author": "NiazMorshed2007",
+    "author_type": "community",
+    "license": "MIT",
+    "stars": 3138,
+    "last_updated": "2026-10-31",
+    "category": "testing",
+    "tags": ["agent-skills", "animation", "claude-code", "claude-skills", "frontend", "motion"],
+    "compatible_with": ["claude-code"],
+    "type": "skill",
+    "install": {
+      "manual": "Clone NiazMorshed2007/reanimate and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details."
+    }
   }
 ]
