@@ -141,6 +141,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
       - name: Report what the action hid
+        continue-on-error: true
         env:
           EXECUTION_FILE: ${{ steps.action.outputs.execution_file }}
         run: |
@@ -155,3 +156,22 @@ jobs:
             exit 1
           fi
           echo "VERDICT: the action works. The blog can generate."
+
+      # Same action, but the credential passed as an API key rather than as a
+      # subscription token. The two inputs reach the API differently.
+      - name: Run the action with the credential as an API key
+        id: action_key
+        continue-on-error: true
+        uses: anthropics/claude-code-base-action@main
+        timeout-minutes: 5
+        with:
+          prompt: "Reply with the single word: ok"
+          claude_args: "--allowedTools Write --model ${{ steps.model.outputs.model }}"
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+      - name: Report the API-key run
+        env:
+          EXECUTION_FILE: ${{ steps.action_key.outputs.execution_file }}
+        run: |
+          FILE="${EXECUTION_FILE:-${RUNNER_TEMP}/claude-execution-output.json}"
+          jq '[.[] | select(.type == "result")][-1] | {is_error, api_error_status, result}' "${FILE}" | sed 's/^/API-KEY RUN /'
