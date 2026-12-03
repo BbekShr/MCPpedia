@@ -16,28 +16,40 @@ import type { BlogMeta } from './blog'
 // shards read it, so the two can never disagree — a URL in the sitemap that
 // renders `noindex` is the worst of both worlds.
 //
-// Calibration against the live catalog (36,477 rows): 13,383 score >= 40,
-// 4,302 >= 60. The `description` clause is what carries most of the passing
-// set — a written description is the cheapest honest proxy for "there is
-// something on this page worth reading".
+// History. The first gate (2026-08) passed any row with a written description.
+// The enrich-descriptions bot then gave nearly every row one, so ~57k of ~80k
+// servers were submitted, and by 2026-12-03 Search Console showed 1 page
+// indexed and 12,441 "Crawled – currently not indexed" with no manual action
+// and correct rendering: a site-wide quality verdict on a catalog that is
+// mostly day-old repos nobody has installed.
+//
+// The gate is now adoption: a described server with INDEX_MIN_STARS GitHub
+// stars, or one a person has vouched for (a review, community verification, or
+// a verified publisher — the last also covers vendor-hosted servers that have
+// no public repo to star). Measured 2026-12-03: 4,260 rows pass, 4,250 of them
+// on the stars clause.
+//
+// Pages that fail stay live and reachable, with `noindex, follow`.
+export const INDEX_MIN_STARS = 10
+
 export interface IndexableServerFields {
   description?: string | null
-  tool_count?: number | null
-  score_total?: number | null
+  github_stars?: number | null
   is_archived?: boolean | null
   review_count?: number | null
   community_verified?: boolean | null
+  publisher_verified?: boolean | null
 }
 
 // Columns `isServerIndexable` reads. Kept next to the predicate so every caller
 // selects exactly what the gate needs and nothing more.
 export const INDEXABLE_FIELD_LIST = [
   'description',
-  'tool_count',
-  'score_total',
+  'github_stars',
   'is_archived',
   'review_count',
   'community_verified',
+  'publisher_verified',
 ] as const
 
 export const INDEXABLE_FIELDS = INDEXABLE_FIELD_LIST.join(', ')
@@ -45,16 +57,12 @@ export const INDEXABLE_FIELDS = INDEXABLE_FIELD_LIST.join(', ')
 export function isServerIndexable(server: IndexableServerFields): boolean {
   if (server.is_archived) return false
 
-  const score = server.score_total ?? 0
-  const toolCount = server.tool_count ?? 0
-
-  if ((server.description ?? '').trim().length > 0) return true
-  if (toolCount > 0 && score >= 40) return true
-  if (score >= 60) return true
   if ((server.review_count ?? 0) > 0) return true
   if (server.community_verified) return true
+  if (server.publisher_verified) return true
 
-  return false
+  const described = (server.description ?? '').trim().length > 0
+  return described && (server.github_stars ?? 0) >= INDEX_MIN_STARS
 }
 
 // ── JSON-LD Script Component ────────────────────────────────────────

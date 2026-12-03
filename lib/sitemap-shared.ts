@@ -3,13 +3,13 @@ import { getAllBlogPosts } from './blog'
 import { getAllGuides } from './mdx'
 import { getAllSkills } from './skills'
 import { getComparisonPairs } from './comparison-pairs'
-import { isServerIndexable, type IndexableServerFields } from './seo'
+import { isServerIndexable, INDEX_MIN_STARS, type IndexableServerFields } from './seo'
 
 export const SERVER_CHUNK_SIZE = 10000
 
 // Floor on the number of server sitemaps. Was 3, because chunks 1-3 had been in
 // Search Console for months. It is 1 now: the sitemap only carries servers that
-// pass `isServerIndexable`, which is ~13.5k of the 36.6k non-archived catalog,
+// pass `isServerIndexable`, which is ~4.3k of the ~80k non-archived catalog,
 // so a floor of 3 would force two empty shards — and Search Console reports an
 // empty sitemap as an error on every fetch. Shards that fall off the index stay
 // SERVABLE (the route still answers up to MAX_SERVER_CHUNKS); they are simply no
@@ -145,21 +145,24 @@ export function buildStaticEntries(): SitemapEntry[] {
 // `isServerIndexable` stays the single authority — every row this query returns
 // is run through it again in `push()` below, so if the two ever drift the TS
 // predicate wins and the sitemap is still correct. This exists only so the
-// database does not ship 23k rows we would immediately discard, and so the
-// count can ride the partial index added in
+// database does not ship ~75k rows we would immediately discard. The partial
+// index it was first written against lives in
 // supabase/migrations/20260804120000_content_updated_at.sql.
 //
 // `has_description` is the generated column added by the same migration: it
 // stores `btrim(coalesce(description,'')) <> ''`, i.e. the predicate's own trim
 // semantics, so the filter matches the gate exactly without downloading the
-// description text of 13.5k rows on every render.
+// description text of every candidate row on every render.
+//
+// Timed against production on 2026-12-03 with this filter: a 1,000-row page
+// and both empty seeks at position 10,000 each answer in about 0.2s.
 function indexableFilter(seoColumns: boolean): string {
+  const described = seoColumns ? 'has_description.is.true' : 'description.not.is.null'
   return [
-    seoColumns ? 'has_description.is.true' : 'description.not.is.null',
-    'and(tool_count.gt.0,score_total.gte.40)',
-    'score_total.gte.60',
+    `and(github_stars.gte.${INDEX_MIN_STARS},${described})`,
     'review_count.gt.0',
     'community_verified.is.true',
+    'publisher_verified.is.true',
   ].join(',')
 }
 
@@ -189,7 +192,7 @@ async function probeSeoColumns(supabase: {
 
 // Count of servers the sitemap will actually emit, used only to size the shard
 // set. This must be the INDEXABLE count, not the catalog count — sizing shards
-// off 36.6k while emitting 13.5k URLs would advertise two shards that render
+// off ~80k while emitting ~4.3k URLs would advertise shards that render
 // empty, which Search Console reports as an error on every fetch.
 //
 // How many /sitemap-servers-<n>.xml shards to publish. Derived from the data,
@@ -199,7 +202,7 @@ async function probeSeoColumns(supabase: {
 // This asks the question shard-wise rather than counting: "does the indexable
 // set have a row at position N × 10,000?" — one single-row seek per shard, the
 // same seek `fetchServerChunk` already performs to find its own start. Two
-// probes settle today's 13.5k.
+// probe settles today's ~4.3k.
 //
 // It replaced a `count: 'exact'` over the indexable predicate, which does not
 // work: on the anon role that count hits the statement timeout outright
@@ -242,7 +245,7 @@ type ChunkCursor = { score_total: number | null; slug: string }
 
 const PAGE = 1000
 
-const GATE_FIELDS = 'is_archived, tool_count, score_total, review_count, community_verified'
+const GATE_FIELDS = 'is_archived, score_total, github_stars, review_count, community_verified, publisher_verified'
 
 function rowFields(seoColumns: boolean): string {
   return seoColumns
@@ -254,9 +257,10 @@ type ServerRow = {
   slug: string
   score_total: number | null
   is_archived?: boolean | null
-  tool_count?: number | null
+  github_stars?: number | null
   review_count?: number | null
   community_verified?: boolean | null
+  publisher_verified?: boolean | null
   has_description?: boolean | null
   description?: string | null
   content_updated_at?: string | null
@@ -268,11 +272,11 @@ type ServerRow = {
 function toGateInput(row: ServerRow): IndexableServerFields {
   return {
     description: row.has_description !== undefined ? (row.has_description ? 'x' : null) : row.description,
-    tool_count: row.tool_count,
-    score_total: row.score_total,
+    github_stars: row.github_stars,
     is_archived: row.is_archived,
     review_count: row.review_count,
     community_verified: row.community_verified,
+    publisher_verified: row.publisher_verified,
   }
 }
 
@@ -339,6 +343,14 @@ async function fetchCursorAt(
 function asSeekError(position: number, error: { message?: string }): Error {
   console.error('[sitemap] cursor seek failed', { position, error })
   return new Error(`[sitemap] cursor seek failed at position ${position}: ${error.message ?? 'unknown error'}`)
+}
+
+// A failed page reads as a short page, which the walk takes to mean "the catalog
+// ends here" — a truncated shard served as a 200 and cached for a day. Fail
+// instead, for the same reason the seek does.
+function asWalkError(error: { message?: string }): Error {
+  console.error('[sitemap] chunk page failed', { error })
+  return new Error(`[sitemap] chunk page failed: ${error.message ?? 'unknown error'}`)
 }
 
 // Fetch a chunk of servers ordered by score_total descending.
@@ -421,7 +433,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
         )
     }
 
-    const { data } = await query
+    const { data, error } = await query
+    if (error) throw asWalkError(error)
     const rows = (data ?? []) as unknown as ServerRow[]
     push(rows)
 
@@ -451,7 +464,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
       .limit(limit)
     if (slugCursor) query = query.gt('slug', slugCursor)
 
-    const { data } = await query
+    const { data, error } = await query
+    if (error) throw asWalkError(error)
     const rows = (data ?? []) as unknown as ServerRow[]
     push(rows)
     if (rows.length < limit) break

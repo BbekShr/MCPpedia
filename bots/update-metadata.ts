@@ -14,6 +14,7 @@ config({ path: '.env.local' })
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
+import { crossesIndexFloor, revalidatePaths } from './lib/revalidate'
 import { isDeniedNpmPackage, isImplausibleDownloadCount } from '../lib/npm-package-denylist'
 
 const supabase = createAdminClient('bot-update-metadata')
@@ -61,7 +62,7 @@ async function main() {
   while (true) {
     const { data: batch, error: batchError } = await supabase
       .from('servers')
-      .select('id, slug, github_url, npm_package, is_archived, license')
+      .select('id, slug, github_url, github_stars, npm_package, is_archived, license')
       .not('github_url', 'is', null)
       // Stalest-first, not id-first: this loop does not reliably finish in one
       // run (GitHub-hosted runners hard-cap a job at 6h, and the catalog has
@@ -120,6 +121,7 @@ async function main() {
   let starsWithheld = 0
 
   let updated = 0
+  const crossedFloor: string[] = []
   let errors = 0
 
   for (const server of servers) {
@@ -180,8 +182,11 @@ async function main() {
       console.log(`  ${server.slug}: withholding ${repo.stargazers_count} stars (${attribution.reason})`)
     }
 
+    const newStars = attribution.attribute ? repo.stargazers_count : 0
+    if (crossesIndexFloor(server.github_stars, newStars)) crossedFloor.push(`/s/${server.slug}`)
+
     const updates: Record<string, unknown> = {
-      github_stars: attribution.attribute ? repo.stargazers_count : 0,
+      github_stars: newStars,
       github_last_commit: repo.pushed_at,
       github_open_issues: repo.open_issues_count,
       health_status: computeHealth(repo.pushed_at, server.is_archived || shouldAutoArchive),
@@ -222,6 +227,9 @@ async function main() {
 
   run.addProcessed(servers.length)
   run.addUpdated(updated)
+  // Pages whose indexability just changed must not keep a 30-day-old robots tag.
+  await revalidatePaths(crossedFloor)
+
   run.setSummary({ updated, errors, starsWithheld })
   console.log(`\nDone. Updated: ${updated}, Errors: ${errors}, Stars withheld: ${starsWithheld}`)
 

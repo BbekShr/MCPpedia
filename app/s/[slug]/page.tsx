@@ -80,7 +80,8 @@ export async function generateMetadata({
   const supabase = createPublicClient()
   const { data: server } = await supabase
     .from('servers')
-    .select(`name, tagline, categories, transport, ${INDEXABLE_FIELDS}`)
+    // tool_count and score_total feed buildServerDescription; the gate no longer reads them.
+    .select(`name, tagline, categories, transport, tool_count, score_total, ${INDEXABLE_FIELDS}`)
     .eq('slug', slug)
     .single()
 
