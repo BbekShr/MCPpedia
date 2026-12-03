@@ -112,6 +112,32 @@ export interface AdvisoryInput {
     | null
 }
 
+/**
+ * Stars a server needs before an advisory on it earns a standalone alert post.
+ *
+ * Alerts used to be chosen on severity alone, so most of them covered servers
+ * with a handful of users: 15 of the 40 posts before 2026-12-03 were a full
+ * article about one or two advisories on a single obscure server. Those
+ * advisories still appear on the server's own page and in the weekly totals.
+ */
+export const ALERT_MIN_STARS = 100
+/** Advisories one alert post covers at most. */
+export const ALERT_MAX_ADVISORIES = 10
+
+/**
+ * Keep the advisories worth a standalone alert: on a live catalog server with
+ * real adoption. Input order is preserved, so the caller's sort still decides
+ * which ones lead.
+ */
+export function selectAlertAdvisories<T extends Pick<AdvisoryInput, 'servers'>>(rows: T[]): T[] {
+  return rows
+    .filter(row => {
+      const server = Array.isArray(row.servers) ? row.servers[0] : row.servers
+      return !!server?.slug && !server.is_archived && n(server.github_stars) >= ALERT_MIN_STARS
+    })
+    .slice(0, ALERT_MAX_ADVISORIES)
+}
+
 export interface PatchItem {
   slug: string
   name: string | null

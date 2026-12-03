@@ -29,6 +29,7 @@ import {
   buildPatchDigest,
   pickFinding,
   rankPicks,
+  selectAlertAdvisories,
   splitTrailingMeta,
   summarizeTools,
   type AdvisoryInput,
@@ -290,13 +291,15 @@ async function getTrendingServers() {
 async function getSecurityAlerts() {
   const { data, error } = await supabase
     .from('security_advisories')
-    .select('id, cve_id, severity, title, description, published_at, server_id, servers(slug, name)')
+    .select('id, cve_id, severity, title, description, published_at, server_id, servers(slug, name, github_stars, is_archived)')
     .gte('created_at', daysAgo(7))
     .in('severity', ['critical', 'high'])
     .order('published_at', { ascending: false })
-    .limit(10)
+    .limit(500)
   if (error) console.error('getSecurityAlerts error:', error.message)
-  return data || []
+  // The adoption floor is applied here rather than in the query so the limit
+  // cannot be spent on low-adoption rows before the filter sees them.
+  return selectAlertAdvisories(data || [])
 }
 
 /** Stable key for an advisory: prefer the CVE id, fall back to the row id. */
