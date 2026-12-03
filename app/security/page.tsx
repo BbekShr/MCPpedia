@@ -7,6 +7,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { SITE_URL } from '@/lib/constants'
 import { Icon } from '@/components/ui/icons'
+import { countBySeverity, countOpenAdvisories } from '@/lib/home-tiles'
 
 // Skip prerender at build time — the home_stats RPC times out during
 // `next build` (Postgres 57014). Caching happens at the data layer below
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
 
 interface AdvisoryWithServer {
   id: string
+  server_id: string
   cve_id: string | null
   severity: string
   cvss_score: number | null
@@ -102,36 +104,68 @@ interface HomeStats {
 // runs out the clock. Worst case to the degraded render is ~5s + the lookup.
 const SECURITY_BUDGET_MS = 5000
 
+/** PostgREST's row cap. Open advisories on active servers number in the low hundreds. */
+const OPEN_ADVISORY_LIMIT = 1000
+/** Advisory cards rendered; the counters still cover every open advisory. */
+const ADVISORY_LIST_LIMIT = 100
+
 const getSecurityPageData = unstable_cache(
   () => withDeadline(withRetry(async () => {
     const supabase = createPublicClient()
-    const [advisoriesResult, statsResult] = await Promise.all([
+    const [advisoriesResult, statsResult, fixedResult] = await Promise.all([
       // Open only. The list below is sorted worst-severity-first and sits
       // directly under the open_cves/cves_*_open counters, so it reads as
       // "current problems" — a resolved advisory (or one the daily scan closed
       // because its package was cleared or OSV withdrew it) belongs in the
       // fixed_cves counter, not in a critical-red row. Per-server history
       // stays available on /s/[slug], which renders open and fixed separately.
+      //
+      // Every open advisory on a server still in the catalog, not the newest
+      // 100 of all of them: the counters above the list are computed from these
+      // rows. home_stats counts advisory rows including those on archived
+      // servers (about half of them) and counts one CVE once per affected
+      // server, so its figures were roughly 3x the homepage's and described
+      // servers this site no longer lists. A few hundred rows, cached 24h.
       supabase
         .from('security_advisories')
-        .select('*, server:servers(name, slug)')
+        .select('*, server:servers!inner(name, slug, is_archived)')
         .eq('status', 'open')
+        .eq('server.is_archived', false)
         .order('published_at', { ascending: false })
-        .limit(100),
+        .limit(OPEN_ADVISORY_LIMIT),
       supabase.rpc('home_stats'),
+      // Fixed advisories on the same population. Rows, not distinct ids: a fix
+      // is shipped per server.
+      supabase
+        .from('security_advisories')
+        .select('id, server:servers!inner(is_archived)', { count: 'exact', head: true })
+        .eq('status', 'fixed')
+        .eq('server.is_archived', false),
     ])
+    // Same reasoning as home_stats below: the counters now come from these
+    // rows, so a failed read would cache "0 open advisories" for a day.
+    if (advisoriesResult.error || !advisoriesResult.data) {
+      console.error('[security] advisories failed, refusing to cache:', advisoriesResult.error)
+      throw new Error(`advisories failed: ${advisoriesResult.error?.message || 'no data'}`)
+    }
+    if (fixedResult.error) {
+      console.warn('[security] fixed count failed (using home_stats):', fixedResult.error)
+    }
     if (statsResult.error || !statsResult.data) {
       console.error('[security] home_stats failed — refusing to cache:', statsResult.error)
       throw new Error(`home_stats failed: ${statsResult.error?.message || 'no data'}`)
     }
     return {
-      advisories: advisoriesResult.data as AdvisoryWithServer[] | null,
+      advisories: advisoriesResult.data as AdvisoryWithServer[],
       stats: statsResult.data as Partial<HomeStats>,
+      fixedCount: fixedResult.error ? null : fixedResult.count,
     }
   }, { retries: 1 }), SECURITY_BUDGET_MS, 'security page data'),
   // v6: query narrowed to status='open' — the key must change or the 24h
   // cache would keep serving the old unfiltered rows.
-  ['security-page-data-v6'],
+  // v7: counters now derive from the advisory rows, which are no longer capped
+  // at 100 or drawn from archived servers.
+  ['security-page-data-v7'],
   { revalidate: 86400, tags: ['security-page'] },
 )
 
@@ -145,22 +179,19 @@ export default async function SecurityPage() {
 
   const { advisories, stats } = data
 
-  const openCount = stats?.open_cves ?? 0
-  const fixedCount = stats?.fixed_cves ?? 0
+  // Open figures come from the rows; home_stats still supplies the catalog
+  // size and the tool-manifest counters, which are not advisory counts.
+  const open = countOpenAdvisories(advisories)
+  const openCount = open.advisories
+  const serversWithCVEs = open.servers
+  const severityCounts = countBySeverity(advisories)
+  const fixedCount = data.fixedCount ?? stats?.fixed_cves ?? 0
   const totalServers = stats?.total_servers ?? 0
-  const serversWithCVEs = stats?.with_cves ?? 0
   const scannedServers = stats?.scanned_servers ?? 0
   const toolPoisoningCount = stats?.tool_poisoning_count ?? 0
   const injectionRiskCount = stats?.injection_risk_count ?? 0
   const codeExecutionCount = stats?.code_execution_count ?? 0
 
-  const severityCounts = {
-    critical: stats?.cves_critical_open ?? 0,
-    high: stats?.cves_high_open ?? 0,
-    medium: stats?.cves_medium_open ?? 0,
-    low: stats?.cves_low_open ?? 0,
-    info: stats?.cves_unscored_open ?? 0,
-  }
   const cleanServers = totalServers - serversWithCVEs
   const cleanPct = totalServers > 0 ? Math.floor((cleanServers / totalServers) * 1000) / 10 : 0
   const lastScanFormatted = stats?.last_security_scan
@@ -170,11 +201,12 @@ export default async function SecurityPage() {
     : null
 
   const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
-  const advList = (advisories ?? []).sort((a, b) => {
+  const sorted = [...advisories].sort((a, b) => {
     const sevDiff = (SEVERITY_ORDER[a.severity] ?? 5) - (SEVERITY_ORDER[b.severity] ?? 5)
     if (sevDiff !== 0) return sevDiff
     return new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime()
   })
+  const advList = sorted.slice(0, ADVISORY_LIST_LIMIT)
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 py-8">
@@ -201,17 +233,17 @@ export default async function SecurityPage() {
           </div>
           <div className="border border-border rounded-md p-3 text-center">
             <div className="text-2xl font-bold text-red">{openCount}</div>
-            <div className="text-xs text-text-muted">Open CVEs</div>
+            <div className="text-xs text-text-muted">Open advisories</div>
           </div>
           <div className="border border-border rounded-md p-3 text-center">
-            <div className="text-2xl font-bold text-green">{fixedCount}</div>
-            <div className="text-xs text-text-muted">Fixed CVEs</div>
+            <div className="text-2xl font-bold text-green">{fixedCount.toLocaleString('en-US')}</div>
+            <div className="text-xs text-text-muted">Fixed</div>
           </div>
         </div>
 
         {/* Severity breakdown — open CVEs only */}
         <div className="border border-border rounded-md p-3">
-          <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-2">Open CVEs by severity</div>
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-2">Open advisories by severity</div>
           <div className="grid grid-cols-5 gap-3">
             <div className="text-center border-l-2 border-l-red pl-2">
               <div className="text-2xl font-bold text-red">{severityCounts.critical}</div>
@@ -286,7 +318,7 @@ export default async function SecurityPage() {
         <span className="text-2xl">&#x2713;</span>
         <div>
           <p className="text-sm font-medium text-text-primary">
-            {cleanPct}% of servers have no open CVEs
+            {cleanPct}% of servers have no open advisories
           </p>
           <p className="text-xs text-text-muted">
             {cleanServers.toLocaleString()} of {totalServers.toLocaleString()} tracked servers are clean.
@@ -296,7 +328,11 @@ export default async function SecurityPage() {
       </div>
 
       {/* Advisory list */}
-      <h2 className="text-lg font-semibold text-text-primary mb-4">Open advisories</h2>
+      <h2 className="text-lg font-semibold text-text-primary mb-1">Open advisories</h2>
+      <p className="text-xs text-text-muted mb-4">
+        One entry per affected server, worst severity first.
+        {sorted.length > advList.length && ` Showing ${advList.length} of ${sorted.length}.`}
+      </p>
       <div className="space-y-3">
         {advList.map(adv => (
           <div key={adv.id} className={`border border-border border-l-3 ${SEVERITY_BORDER[adv.severity] || 'border-l-border'} rounded-md p-4`}>
