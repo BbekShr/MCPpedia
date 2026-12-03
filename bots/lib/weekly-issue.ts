@@ -128,14 +128,16 @@ export const ALERT_MAX_ADVISORIES = 10
  * Keep the advisories worth a standalone alert: on a live catalog server with
  * real adoption. Input order is preserved, so the caller's sort still decides
  * which ones lead.
+ *
+ * Deliberately does not cap. The caller drops advisories it has already
+ * published and caps after that; capping here would let ten published rows
+ * hide an eleventh that never gets a post.
  */
 export function selectAlertAdvisories<T extends Pick<AdvisoryInput, 'servers'>>(rows: T[]): T[] {
-  return rows
-    .filter(row => {
-      const server = Array.isArray(row.servers) ? row.servers[0] : row.servers
-      return !!server?.slug && !server.is_archived && n(server.github_stars) >= ALERT_MIN_STARS
-    })
-    .slice(0, ALERT_MAX_ADVISORIES)
+  return rows.filter(row => {
+    const server = Array.isArray(row.servers) ? row.servers[0] : row.servers
+    return !!server?.slug && !server.is_archived && n(server.github_stars) >= ALERT_MIN_STARS
+  })
 }
 
 export interface PatchItem {

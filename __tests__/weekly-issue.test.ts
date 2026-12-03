@@ -159,12 +159,9 @@ describe('selectAlertAdvisories', () => {
     expect(selectAlertAdvisories([joined])).toHaveLength(1)
   })
 
-  it('caps the post after filtering, so low-adoption rows cannot use up the slots', () => {
-    const noise = Array.from({ length: 50 }, (_, i) => adv(`n${i}`, 1))
+  it('does not cap, so the caller can drop published advisories before capping', () => {
     const real = Array.from({ length: ALERT_MAX_ADVISORIES + 4 }, (_, i) => adv(`r${i}`, 500))
-    const kept = selectAlertAdvisories([...noise, ...real])
-    expect(kept).toHaveLength(ALERT_MAX_ADVISORIES)
-    expect(kept[0].id).toBe('r0')
+    expect(selectAlertAdvisories(real)).toHaveLength(ALERT_MAX_ADVISORIES + 4)
   })
 })
 

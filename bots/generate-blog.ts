@@ -22,6 +22,8 @@ import { BotRun } from './lib/bot-run'
 import { renderArticle } from './lib/blog-templates'
 import { MAX_JOBS, DEFAULT_MODEL, modelForType } from './lib/blog-planning'
 import {
+  ALERT_MAX_ADVISORIES,
+  ALERT_MIN_STARS,
   PICK_MEMORY,
   PICK_MIN_SCORE,
   PICK_MIN_STARS,
@@ -291,14 +293,19 @@ async function getTrendingServers() {
 async function getSecurityAlerts() {
   const { data, error } = await supabase
     .from('security_advisories')
-    .select('id, cve_id, severity, title, description, published_at, server_id, servers(slug, name, github_stars, is_archived)')
+    // `!inner` so the adoption floor below filters advisory rows, not just the
+    // embedded server: the limit is then spent only on rows that can qualify.
+    .select('id, cve_id, severity, title, description, published_at, server_id, servers!inner(slug, name, github_stars, is_archived)')
     .gte('created_at', daysAgo(7))
     .in('severity', ['critical', 'high'])
+    .eq('servers.is_archived', false)
+    .gte('servers.github_stars', ALERT_MIN_STARS)
     .order('published_at', { ascending: false })
     .limit(500)
   if (error) console.error('getSecurityAlerts error:', error.message)
-  // The adoption floor is applied here rather than in the query so the limit
-  // cannot be spent on low-adoption rows before the filter sees them.
+  // Uncapped on purpose: the planner removes already-published advisories
+  // first and caps afterwards. selectAlertAdvisories stays the authority on
+  // the floor; the query filter only keeps the fetch small.
   return selectAlertAdvisories(data || [])
 }
 
@@ -530,7 +537,9 @@ async function planArticles(meta: Meta): Promise<ArticlePlan[]> {
     // republish the same CVE every day it sits in the 7-day lookback window —
     // that was both a cost sink and a source of near-duplicate posts.
     const alerts = await getSecurityAlerts()
-    const newAlerts = alerts.filter(a => !meta.publishedCveIds.includes(alertKey(a)))
+    const newAlerts = alerts
+      .filter(a => !meta.publishedCveIds.includes(alertKey(a)))
+      .slice(0, ALERT_MAX_ADVISORIES)
     if (newAlerts.length > 0) {
       plans.push({
         type: 'security-alert',
@@ -617,7 +626,8 @@ async function planArticles(meta: Meta): Promise<ArticlePlan[]> {
           .limit(10)
         seoData.topServers = topServers || []
       } else if (topic.dataNeeded === 'security') {
-        seoData.alerts = await getSecurityAlerts()
+        // Same adoption floor as the alert posts, capped to keep the prompt small.
+        seoData.alerts = (await getSecurityAlerts()).slice(0, ALERT_MAX_ADVISORIES)
         seoData.stats = await getEcosystemStats()
         const { data: secStats } = await supabase
           .from('servers')
