@@ -71,6 +71,20 @@ jobs:
           claude_args: "--allowedTools Write --model ${{ steps.prep.outputs.model_1 }}"
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
+      # The action hides the model's result text, so a failed step shows only
+      # "is_error: true" and nothing about why. The text is in the execution
+      # log it leaves behind: print it whenever the step did not succeed.
+      - name: Show why the Claude step failed
+        if: always() && steps.prep.outputs.job_count != '0'
+        run: |
+          FILE="${RUNNER_TEMP}/claude-execution-output.json"
+          [ -f "${FILE}" ] || { echo "No execution log at ${FILE}"; exit 0; }
+          if [ "$(jq -r '[.[] | select(.type == "result")][-1].is_error' "${FILE}")" = "false" ]; then
+            echo "Claude step succeeded."
+            exit 0
+          fi
+          jq '[.[] | select(.type == "result")][-1] | {subtype, is_error, api_error_status, num_turns, result, errors}' "${FILE}"
+
       # 3) Turn the generated prose back into MDX posts and update .meta.json.
       #    Emits a `written` output so the fallback below can tell an empty model
       #    step from a successful one.

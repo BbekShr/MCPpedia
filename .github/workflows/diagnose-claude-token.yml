@@ -93,6 +93,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Authenticate with the blog's model id
+        id: model
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
@@ -102,6 +103,10 @@ jobs:
             exit 1
           fi
           echo "blog model id: ${MODEL}"
+          echo "model=${MODEL}" >> "$GITHUB_OUTPUT"
+          # Run outside the checkout: inside it the CLI loads CLAUDE.md and
+          # starts working on the repo instead of answering.
+          cd "${RUNNER_TEMP}"
           claude -p "Reply with the single word: ok" --model "${MODEL}" --output-format json > /tmp/model-result.json 2>&1 || true
           node -e "
             const fs = require('fs');
@@ -113,3 +118,35 @@ jobs:
             if (j.is_error) { console.log('\nVERDICT: the blog model id does NOT work with this token. Fix DEFAULT_MODEL or the token.'); process.exit(1); }
             console.log('\nVERDICT: the blog model id works. The blog can generate.');
           "
+
+      # The CLI passing is still not the blog passing. On 2026-12-03 both steps
+      # above were green while the blog's model step kept failing in under a
+      # second: the blog does not call the CLI, it calls the Claude Code action,
+      # which pins its own CLI version, runs through the SDK, and hides the
+      # result text. So run the action itself, exactly as the blog does, and
+      # print what it hid.
+      - name: Run the blog's Claude Code action
+        id: action
+        continue-on-error: true
+        uses: anthropics/claude-code-base-action@main
+        timeout-minutes: 5
+        with:
+          prompt: "Reply with the single word: ok"
+          claude_args: "--allowedTools Write --model ${{ steps.model.outputs.model }}"
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+      - name: Report what the action hid
+        env:
+          EXECUTION_FILE: ${{ steps.action.outputs.execution_file }}
+        run: |
+          FILE="${EXECUTION_FILE:-${RUNNER_TEMP}/claude-execution-output.json}"
+          if [ ! -f "${FILE}" ]; then
+            echo "The action left no execution log at ${FILE}"
+            exit 1
+          fi
+          jq '[.[] | select(.type == "result")][-1] | {subtype, is_error, api_error_status, num_turns, result, errors}' "${FILE}"
+          if [ "$(jq -r '[.[] | select(.type == "result")][-1].is_error' "${FILE}")" != "false" ]; then
+            echo "VERDICT: the action fails with this token and model. The text above is why."
+            exit 1
+          fi
+          echo "VERDICT: the action works. The blog can generate."
