@@ -175,3 +175,21 @@ jobs:
         run: |
           FILE="${EXECUTION_FILE:-${RUNNER_TEMP}/claude-execution-output.json}"
           jq '[.[] | select(.type == "result")][-1] | {is_error, api_error_status, result}' "${FILE}" | sed 's/^/API-KEY RUN /'
+
+      # What the blog actually does since 2026-12-03: the plain CLI, with the
+      # Write tool, saving a file. Green here means the blog can generate.
+      - name: Write a file the way the blog does
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          MODEL="${{ steps.model.outputs.model }}"
+          mkdir -p blog-work
+          echo "Use the Write tool to save the single word ok to the file blog-work/probe.txt. Write that file and nothing else." \
+            | claude -p --allowedTools Write --model "${MODEL}" --output-format json > "${RUNNER_TEMP}/probe.json" 2>&1 || true
+          jq '{is_error, api_error_status, num_turns, result}' "${RUNNER_TEMP}/probe.json" || head -c 2000 "${RUNNER_TEMP}/probe.json"
+          if [ -s blog-work/probe.txt ]; then
+            echo "VERDICT (blog path): the CLI wrote the file. The blog can generate."
+          else
+            echo "VERDICT (blog path): no file written. The blog cannot generate."
+            exit 1
+          fi
