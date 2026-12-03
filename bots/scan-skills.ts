@@ -1,6 +1,7 @@
 /**
- * Skills Scanner — finds new Claude Code skills/plugins on GitHub and appends
- * them to data/skills.json. Runs weekly via GitHub Actions.
+ * Skills Scanner — refreshes every entry in data/skills.json from GitHub
+ * (stars, last push, license, renames, archived), then finds new Claude Code
+ * skills/plugins and appends them. Runs weekly via GitHub Actions.
  *
  * Every candidate must clear two bars before it's added:
  * 1. Heuristic filters (not a fork/archived, minimum stars, pushed recently) —
@@ -20,9 +21,10 @@ config({ path: '.env.local' })
 import fs from 'node:fs'
 import path from 'node:path'
 import { BotRun } from './lib/bot-run'
-import { searchRepos, repoHasFile, type GitHubRepo } from './lib/github'
+import { searchRepos, repoHasFile, getRepo, type GitHubRepo } from './lib/github'
+import { applyRepoSnapshot, dedupeByRepo, stringifySkills } from './lib/skill-refresh'
 import { humanizeServerName } from '../lib/server-name'
-import { SKILL_CATEGORIES, type Skill, type SkillCategory } from '../lib/skills'
+import { SKILL_CATEGORIES, genericInstallText, type Skill, type SkillCategory } from '../lib/skills'
 
 const DATA_PATH = path.join(__dirname, '..', 'data', 'skills.json')
 
@@ -59,6 +61,9 @@ const CATEGORY_KEYWORDS: Record<SkillCategory, string[]> = {
   'research': ['research', 'science', 'academic', 'literature review'],
   'product': ['product manager', 'roadmap', 'product planning', 'startup'],
   'marketing': ['marketing', 'seo', 'growth hacking', 'ad campaign'],
+  'media': ['video', 'animation', 'remotion', 'short film', 'sprite', 'pixel art', 'podcast', 'youtube'],
+  'knowledge': ['obsidian', 'second brain', 'memory', 'knowledge base', 'note-taking', 'distill'],
+  'security': ['security', 'osint', 'ctf', 'pentest', 'reverse engineer', 'vulnerability'],
   'meta': ['skill-creator', 'skill creator', 'skill factory', 'skill builder'],
   'other': [],
 }
@@ -87,38 +92,6 @@ function uniqueSlug(base: string, taken: Set<string>): string {
 
 function toDateOnly(iso: string): string {
   return iso.slice(0, 10)
-}
-
-/** data/skills.json keeps `tags`/`compatible_with` as one-line arrays and only
- *  breaks `install` across lines — plain `JSON.stringify(arr, null, 2)`
- *  ignores that and reformats every array multi-line, which would turn a
- *  handful of new rows into a thousand-line diff against the existing file.
- *  Mirror the file's own style instead of reformatting it. */
-function stringifySkills(skills: Skill[]): string {
-  const objLines = skills.map((skill, i) => {
-    const keys = Object.keys(skill) as (keyof Skill)[]
-    const fieldLines = keys.map((key, ki) => {
-      const value = skill[key]
-      const comma = ki === keys.length - 1 ? '' : ','
-      let rendered: string
-      if (Array.isArray(value)) {
-        rendered = `[${value.map(v => JSON.stringify(v)).join(', ')}]`
-      } else if (value !== null && typeof value === 'object') {
-        const innerKeys = Object.keys(value)
-        const innerLines = innerKeys.map((ik, iki) => {
-          const innerComma = iki === innerKeys.length - 1 ? '' : ','
-          return `      ${JSON.stringify(ik)}: ${JSON.stringify((value as Record<string, unknown>)[ik])}${innerComma}`
-        })
-        rendered = `{\n${innerLines.join('\n')}\n    }`
-      } else {
-        rendered = JSON.stringify(value)
-      }
-      return `    ${JSON.stringify(key)}: ${rendered}${comma}`
-    })
-    const closer = i === skills.length - 1 ? '  }' : '  },'
-    return `  {\n${fieldLines.join('\n')}\n${closer}`
-  })
-  return `[\n${objLines.join('\n')}\n]\n`
 }
 
 interface Existing {
@@ -162,6 +135,33 @@ async function main() {
     console.log(new Date().toISOString())
 
     const existing = loadExisting()
+    const before = stringifySkills(existing.skills)
+
+    // Refresh what is already listed before looking for anything new. A null
+    // from getRepo is inconclusive (404, network, rate limit) — leave the
+    // entry exactly as it was rather than guess.
+    const snapshots = new Map<string, GitHubRepo | null>()
+    let refreshed = 0
+    for (const skill of existing.skills) {
+      const key = skill.repo.toLowerCase()
+      if (!snapshots.has(key)) {
+        const [owner, name] = skill.repo.split('/')
+        snapshots.set(key, await getRepo(owner, name))
+        await new Promise(r => setTimeout(r, 150))
+      }
+    }
+    existing.skills = dedupeByRepo(
+      existing.skills.map(skill => {
+        const snap = snapshots.get(skill.repo.toLowerCase())
+        if (!snap) return skill
+        refreshed++
+        return applyRepoSnapshot(skill, snap)
+      })
+    )
+    existing.repos = new Set(existing.skills.map(s => s.repo.toLowerCase()))
+    existing.slugs = new Set(existing.skills.map(s => s.slug))
+    console.log(`Refreshed ${refreshed} entries from ${snapshots.size} repos (${existing.skills.length} listed)`)
+
     const candidates = new Map<string, GitHubRepo>()
 
     for (const query of SEARCH_QUERIES) {
@@ -207,12 +207,13 @@ async function main() {
         license: repo.license?.spdx_id ?? null,
         stars: repo.stargazers_count,
         last_updated: toDateOnly(repo.pushed_at),
+        added_at: toDateOnly(new Date().toISOString()),
         category,
         tags: repo.topics.slice(0, 6),
         compatible_with: ['claude-code'],
         type: 'skill',
         install: {
-          manual: `Clone ${repo.full_name} and copy its skill folder(s) into your .claude/skills/ directory — see the repo README for details.`,
+          manual: genericInstallText(repo.full_name),
         },
       }
 
@@ -224,11 +225,13 @@ async function main() {
       console.log(`  + ${slug} (${repo.stargazers_count}★, ${category})`)
     }
 
-    if (added.length > 0) {
-      fs.writeFileSync(DATA_PATH, stringifySkills(existing.skills))
+    const after = stringifySkills(existing.skills)
+    if (after !== before) {
+      fs.writeFileSync(DATA_PATH, after)
     }
 
     run.setSummary({
+      refreshed,
       candidates: candidates.size,
       passed_filters: passed.length,
       added: added.length,
