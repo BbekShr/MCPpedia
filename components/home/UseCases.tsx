@@ -86,7 +86,7 @@ function Tile({ uc }: { uc: UseCaseTileData }) {
             fontSize: 11,
           }}
         >
-          {uc.count}
+          {uc.count.toLocaleString('en-US')}
         </span>
       </div>
 

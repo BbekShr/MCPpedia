@@ -61,7 +61,7 @@ describe('Hero (integration)', () => {
     expect(screen.getByText('93')).toBeTruthy()
     expect(screen.getByText('47')).toBeTruthy()
     expect(screen.getByText('Servers indexed')).toBeTruthy()
-    expect(screen.getByText('Open CVEs')).toBeTruthy()
+    expect(screen.getByText('Open advisories')).toBeTruthy()
     expect(screen.getByText('Official publishers')).toBeTruthy()
     expect(screen.getByText('Servers with open advisories')).toBeTruthy()
   })

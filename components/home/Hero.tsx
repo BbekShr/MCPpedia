@@ -11,8 +11,8 @@ interface HeroStats {
 function TrustTicker({ stats }: { stats: HeroStats }) {
   const items = [
     { label: 'Servers indexed', value: stats.total_servers },
-    { label: 'Open CVEs', value: stats.open_cves, alert: stats.open_cves > 0 },
     { label: 'Official publishers', value: stats.official_count },
+    { label: 'Open advisories', value: stats.open_cves, alert: stats.open_cves > 0 },
     {
       label: 'Servers with open advisories',
       value: stats.servers_with_open_advisories,

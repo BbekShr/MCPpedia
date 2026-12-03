@@ -8,6 +8,8 @@ export interface HomeAdvisory extends Pick<
 > {
   server_slug: string
   server_name: string
+  /** Other servers in the feed window carrying the same advisory. */
+  also_affects: number
 }
 
 function severityColor(sev: string): string {
@@ -49,7 +51,10 @@ function AdvisoryRow({ a, last }: { a: HomeAdvisory; last: boolean }) {
           <StatusChip status={a.status} />
         </div>
         <div className="text-[13px] font-medium line-clamp-2">
-          <span className="font-mono text-text-primary text-xs mr-1.5">{a.server_name}</span>
+          <span className="font-mono text-text-primary text-xs mr-1.5">
+            {a.server_name}
+            {a.also_affects > 0 && <span className="text-text-muted"> +{a.also_affects} more</span>}
+          </span>
           <span>{a.title}</span>
         </div>
         <div className="flex items-center justify-between">
@@ -81,7 +86,10 @@ function AdvisoryRow({ a, last }: { a: HomeAdvisory; last: boolean }) {
         </div>
         <div className="min-w-0">
           <div className="text-[13.5px] font-medium truncate">
-            <span className="font-mono text-text-primary text-xs mr-2">{a.server_name}</span>
+            <span className="font-mono text-text-primary text-xs mr-2">
+              {a.server_name}
+              {a.also_affects > 0 && <span className="text-text-muted"> +{a.also_affects} more</span>}
+            </span>
             <span>{a.title}</span>
           </div>
           <div className="text-[11.5px] text-text-muted mt-0.5 flex gap-2.5">
@@ -110,7 +118,7 @@ export default function Advisories({ advisories }: { advisories: HomeAdvisory[] 
         <SectionHeader
           eyebrow="Security"
           title="Recent advisories"
-          desc="Published CVEs affecting tracked servers. Fixed means a patched version is available."
+          desc="The latest advisories on servers with at least 100 GitHub stars. Fixed means a patched version is available."
           right={
             <Link
               href="/security"

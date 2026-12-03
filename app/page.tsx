@@ -7,7 +7,13 @@ import { liveDataOrNull } from '@/lib/degrade'
 import LiveDataUnavailable from '@/components/LiveDataUnavailable'
 import { SITE_NAME, SITE_URL } from '@/lib/constants'
 import { getCatalogCounts, buildSiteDescription } from '@/lib/live-counts'
-import { buildUseCaseTiles, buildCategoryTiles, pickTopFeatured } from '@/lib/home-tiles'
+import {
+  buildUseCaseTiles,
+  buildCategoryTiles,
+  pickTopFeatured,
+  dedupeAdvisories,
+  countOpenAdvisories,
+} from '@/lib/home-tiles'
 import {
   JsonLdScript,
   generateOrganizationJsonLd,
@@ -24,10 +30,8 @@ import UseCases from '@/components/home/UseCases'
 import Advisories, { type HomeAdvisory } from '@/components/home/Advisories'
 import CategoriesGrid from '@/components/home/CategoriesGrid'
 import ScoringExplainer from '@/components/home/ScoringExplainer'
-import {
-  MAX_PLAUSIBLE_WEEKLY_DOWNLOADS,
-  npmPackageDenylistFilter,
-} from '@/lib/npm-package-denylist'
+import GetInvolved from '@/components/home/GetInvolved'
+import { rankByOwnDownloads } from '@/lib/npm-ownership'
 
 // Skip prerender at build time — home_stats can hit Postgres statement
 // timeouts (57014) under build-worker concurrency, which would fail the
@@ -65,6 +69,34 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const MCPPEDIA_SLUG = 'mcp-server-mcppedia'
+
+/**
+ * Editor's picks, in display order, each with the one line a newcomer needs.
+ *
+ * Hand-picked on purpose. The section used to be "MCPpedia's own server plus
+ * the two highest scores", which put a 2-star server and an obscure 97-point
+ * repo in front of people who had never installed anything. A high score says
+ * a repo is tidy; it does not say it is the server to start with. A slug that
+ * is missing or archived is skipped and backfilled from the top scores.
+ */
+const EDITORS_PICKS: { slug: string; goodFor: string }[] = [
+  { slug: 'filesystem', goodFor: 'Read and edit local files. The first server most people install.' },
+  { slug: 'context7', goodFor: 'Current library docs in the prompt, so the model stops guessing APIs.' },
+  { slug: 'playwright-mcp', goodFor: 'Drive a real browser: click, fill in forms, take screenshots.' },
+  { slug: 'chrome-devtools-mcp', goodFor: 'Debug a live page with the console, network and performance traces.' },
+  { slug: 'notion-mcp-server', goodFor: 'Search and edit your Notion workspace from the chat.' },
+  { slug: 'firecrawl-mcp-server', goodFor: 'Scrape and crawl websites into clean text.' },
+]
+const FEATURED_COUNT = 6
+
+/** How many advisory rows to read before collapsing repeats of one CVE. */
+const ADVISORY_WINDOW = 40
+/** Advisories shown, and the adoption floor a server needs to appear in them. */
+const ADVISORY_COUNT = 5
+const ADVISORY_MIN_STARS = 100
+
+/** Rows read for the leaderboard before the own-package filter. See below. */
+const TRENDING_WINDOW = 1000
 
 /** Shared field list for compact card data on the homepage. */
 const CARD_FIELDS = [
@@ -122,7 +154,9 @@ const getHomeData = unstable_cache(
   // vite/vitest rows rather than with real ones.
   // v6: and again for the featured-pick dedupe - a v5 entry still holds the
   // same project twice.
-  ['home-page-data-v6'],
+  // v7: the leaderboard, picks, advisory feed and open-advisory counts all
+  // changed shape and source; a v6 entry would render the old rows for a day.
+  ['home-page-data-v7'],
   { revalidate: 86400, tags: ['home-page'] },
 )
 
@@ -131,7 +165,8 @@ async function fetchHomeData() {
 
   const [
     statsResult,
-    mcppediaResult,
+    picksResult,
+    openAdvisoriesResult,
     topScoredResult,
     trendingResult,
     usecaseResults,
@@ -139,7 +174,22 @@ async function fetchHomeData() {
     categoryCountResults,
   ] = await Promise.all([
     supabase.rpc('home_stats'),
-    supabase.from('servers').select(CARD_FIELDS).eq('slug', MCPPEDIA_SLUG).maybeSingle(),
+    supabase
+      .from('servers')
+      .select(CARD_FIELDS)
+      .in('slug', EDITORS_PICKS.map(p => p.slug))
+      .eq('is_archived', false),
+    // Open advisories on servers still in the catalog. home_stats counts every
+    // open advisory row, and about half of those sit on archived servers that
+    // the "servers indexed" figure next to it excludes; it also counts one CVE
+    // once per affected server. A few hundred narrow rows, so counting here is
+    // cheaper than another aggregate RPC.
+    supabase
+      .from('security_advisories')
+      .select('cve_id, server_id, server:servers!inner(is_archived)')
+      .eq('status', 'open')
+      .eq('server.is_archived', false)
+      .limit(1000),
     // `score_total IS NOT NULL` lets Postgres use servers_score_active_idx
     // for an Index Scan + LIMIT (~0.1ms) instead of a 2.5s seq scan + sort.
     // Unscored servers wouldn't be in the top-2 anyway. We over-fetch to 3
@@ -151,37 +201,36 @@ async function fetchHomeData() {
       .eq('is_archived', false)
       .not('score_total', 'is', null)
       .order('score_total', { ascending: false })
-      .limit(6),
-    // Trending. The denylist exclusion is load-bearing, not belt-and-braces:
-    // servers whose npm_package was mis-scraped as toolchain carry that
-    // package's download count, and pnpm's ~177M/wk beats every real MCP
-    // server, so the whole top 10 was one number repeated ten times. The bots
-    // now refuse to write those names and clear the ones already stored, but
-    // that only lands on their next scheduled run; filtering here means the
-    // list is correct from the moment this deploys.
+      .limit(FEATURED_COUNT + 4),
+    // Leaderboard. Ordering by npm_weekly_downloads alone ranks mis-scrapes:
+    // npm_package is read off README install lines, so hundreds of rows carry
+    // someone else's package (`skills`, `vercel`, the official filesystem
+    // server) and its download count with it. Read a wide window and let
+    // rankByOwnDownloads keep the rows whose package names their own repo.
+    // The filter is not expressible in PostgREST, hence the over-fetch; the
+    // result is cached for a day, so it costs one ~300 KB read per day.
     supabase
       .from('servers')
-      .select(CARD_FIELDS)
+      .select(`${CARD_FIELDS}, npm_package, github_url`)
       .eq('is_archived', false)
       .gt('npm_weekly_downloads', 0)
-      .not('npm_package', 'in', `(${npmPackageDenylistFilter()})`)
-      // The name filter can only exclude offenders already seen. The ceiling is
-      // the backstop that catches the next unseen one without a deploy: see
-      // MAX_PLAUSIBLE_WEEKLY_DOWNLOADS for why 5M/week cannot be a real server.
-      .lte('npm_weekly_downloads', MAX_PLAUSIBLE_WEEKLY_DOWNLOADS)
       .order('npm_weekly_downloads', { ascending: false })
-      .limit(10),
+      .limit(TRENDING_WINDOW),
     supabase.rpc('home_use_cases'),
     supabase
       .from('security_advisories')
       .select('id, cve_id, severity, title, status, published_at, server:servers!inner(name, slug)')
+      // Only servers people run. Without the floor the feed is whatever
+      // zero-star repo most recently inherited a dependency CVE.
+      .eq('server.is_archived', false)
+      .gte('server.github_stars', ADVISORY_MIN_STARS)
       // No nullsFirst: false here. DESC NULLS LAST cannot be served by a plain
       // btree (Postgres DESC defaults to NULLS FIRST), so it forced a full sort
       // of all 27,405 advisory rows — 1.81s versus 0.41s for the identical rows
       // without it. Zero rows have a null published_at, so dropping it changes
       // no result. This is the un-audited call site S54 named.
       .order('published_at', { ascending: false })
-      .limit(5),
+      .limit(ADVISORY_WINDOW),
     supabase.rpc('home_category_counts'),
   ])
 
@@ -234,25 +283,46 @@ async function fetchHomeData() {
     servers_with_open_cves?: number
   }
 
+  // Fall back to the snapshot's (broader) figures if the live count failed,
+  // rather than failing the page over a stat strip.
+  if (openAdvisoriesResult.error) {
+    console.warn('[home] open-advisory count failed (using home_stats):', openAdvisoriesResult.error)
+  }
+  const openActive = openAdvisoriesResult.error
+    ? null
+    : countOpenAdvisories(openAdvisoriesResult.data ?? [])
+
   const stats = {
     total_servers: statsData.total_servers ?? 0,
     official_count: statsData.official_count ?? 0,
-    open_cves: statsData.open_cves ?? 0,
-    servers_with_open_advisories: statsData.servers_with_open_cves ?? 0,
+    open_cves: openActive?.advisories ?? statsData.open_cves ?? 0,
+    servers_with_open_advisories: openActive?.servers ?? statsData.servers_with_open_cves ?? 0,
   }
 
-  const mcppedia = mcppediaResult.data as unknown as FeaturedServer | null
-  const topScored = pickTopFeatured(
+  if (picksResult.error) {
+    console.warn('[home] editor picks failed (falling back to top scores):', picksResult.error)
+  }
+  const pickRows = ((picksResult.data ?? []) as unknown) as FeaturedServer[]
+  const picks: FeaturedServer[] = EDITORS_PICKS.flatMap(p => {
+    const row = pickRows.find(r => r.slug === p.slug)
+    return row ? [{ ...row, good_for: p.goodFor }] : []
+  })
+  // Backfill from the top scores so a renamed or archived pick leaves no hole.
+  const filler = pickTopFeatured(
     ((topScoredResult.data ?? []) as unknown) as FeaturedServer[],
-    mcppedia,
+    picks,
     MCPPEDIA_SLUG,
-    2,
+    Math.max(0, FEATURED_COUNT - picks.length),
   )
-  const featured: FeaturedServer[] = [mcppedia, ...topScored].filter(
-    (s): s is FeaturedServer => !!s,
-  )
+  const featured: FeaturedServer[] = [...picks, ...filler]
 
-  const trending: TrendingRow[] = ((trendingResult.data ?? []) as unknown) as TrendingRow[]
+  const trending: TrendingRow[] = rankByOwnDownloads(
+    ((trendingResult.data ?? []) as unknown) as (TrendingRow & {
+      npm_package: string | null
+      github_url: string | null
+    })[],
+    10,
+  )
 
   // null (not zeroed tiles) when the aggregate is absent — every tile would
   // read "0 servers", a visible falsehood that unstable_cache would then pin for
@@ -260,7 +330,7 @@ async function fetchHomeData() {
   // is what an unseeded home_aggregates_cache returns. See lib/home-tiles.ts.
   const useCaseTiles = buildUseCaseTiles(usecaseResults)
 
-  const advisories: HomeAdvisory[] = ((recentAdvisoriesResult.data ?? []) as unknown as Array<{
+  const advisoryRows: HomeAdvisory[] = ((recentAdvisoriesResult.data ?? []) as unknown as Array<{
     id: string
     cve_id: string | null
     severity: HomeAdvisory['severity']
@@ -279,8 +349,10 @@ async function fetchHomeData() {
       published_at: r.published_at,
       server_name: server?.name ?? 'unknown',
       server_slug: server?.slug ?? '',
+      also_affects: 0,
     }
   })
+  const advisories = dedupeAdvisories(advisoryRows, ADVISORY_COUNT)
 
   // Same absent-aggregate rule as useCaseTiles: an absent snapshot omits the
   // whole grid, while a genuinely empty category still shows a 0 tile.
@@ -363,6 +435,17 @@ export default async function HomePage() {
         </RevealOnScroll>
       )}
 
+      <RevealOnScroll>
+        <section className="">
+          <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10">
+            <NewsletterSignup
+              variant="banner"
+              context="Weekly CVE alerts, new server roundups, and MCP ecosystem insights. Free."
+            />
+          </div>
+        </section>
+      </RevealOnScroll>
+
       {/* null means the backing aggregate is absent (RPC error, or a snapshot
           that has never been built) — drop the whole section, heading included,
           rather than render a grid of zeroed counts. */}
@@ -387,6 +470,10 @@ export default async function HomePage() {
       </RevealOnScroll>
 
       <RevealOnScroll>
+        <GetInvolved />
+      </RevealOnScroll>
+
+      <RevealOnScroll>
         <section className="border-t border-border">
           <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-12">
             <h2 className="text-2xl font-semibold text-text-primary mb-6">Frequently asked questions</h2>
@@ -404,17 +491,6 @@ export default async function HomePage() {
                 </details>
               ))}
             </div>
-          </div>
-        </section>
-      </RevealOnScroll>
-
-      <RevealOnScroll>
-        <section className="border-t border-border">
-          <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10">
-            <NewsletterSignup
-              variant="banner"
-              context="Weekly CVE alerts, new server roundups, and MCP ecosystem insights. Free."
-            />
           </div>
         </section>
       </RevealOnScroll>
