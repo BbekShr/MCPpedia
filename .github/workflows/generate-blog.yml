@@ -87,6 +87,7 @@ jobs:
       #    empty output — build the same planned articles from catalog data via
       #    bots/lib/blog-templates.ts. Plainer posts, but the blog ships.
       #    .meta.json dedup means anything the model DID write is not repeated.
+      #    The run is then failed on purpose by the last step below.
       - name: Fall back to rendered articles
         id: fallback
         if: |
@@ -147,3 +148,15 @@ jobs:
             echo "### ✅ Blog published from Claude" >> $GITHUB_STEP_SUMMARY
             echo "Articles written: ${{ steps.finalize.outputs.written }}" >> $GITHUB_STEP_SUMMARY
           fi
+
+      # The summary above was not loud enough: from 2026-10-27 the model step
+      # failed on every run, each run finished green, and six consecutive weekly
+      # posts shipped from the template before anyone noticed. A red run sends
+      # the failure email a step summary never does. This runs AFTER the commit
+      # step, so the template post has already shipped — the blog does not go
+      # dark, it just stops pretending the run was healthy.
+      - name: Fail the run when the model wrote nothing
+        if: steps.fallback.outcome == 'success'
+        run: |
+          echo "::error title=Weekly issue published from the template::The Claude step wrote no article, so the template fallback shipped instead. Run the Verify Claude Token workflow, and check the model id in bots/lib/blog-planning.ts."
+          exit 1
