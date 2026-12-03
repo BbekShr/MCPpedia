@@ -91,8 +91,18 @@ export function decideStarAttribution(input: AttributionInput): AttributionVerdi
  * Returns null both when the package declares no directory and when the lookup
  * fails — a registry hiccup must not be read as "this is a monorepo package"
  * and wipe a real star count. The shared-repo signal still applies either way.
+ *
+ * Pass the server's `githubUrl` and the directory only counts when the package
+ * is published from that repo. `npm_package` is often a name scraped off a
+ * README's tooling line (see lib/npm-package-denylist.ts), and such a package's
+ * directory says nothing about the server: samugit83/redamon was stored with
+ * `prisma`, whose packument reads `prisma/prisma` + `packages/prisma`, so the
+ * server's own repo was judged a monorepo subdirectory and its stars zeroed.
  */
-export async function fetchNpmRepositoryDirectory(packageName: string): Promise<string | null> {
+export async function fetchNpmRepositoryDirectory(
+  packageName: string,
+  githubUrl?: string | null,
+): Promise<string | null> {
   try {
     // Full packument, NOT the abbreviated `application/vnd.npm.install-v1+json`
     // document: the abbreviated form omits `repository` altogether, so asking
@@ -110,7 +120,10 @@ export async function fetchNpmRepositoryDirectory(packageName: string): Promise<
     const latest = body['dist-tags']?.latest
     const repo = (latest && body.versions?.[latest]?.repository) || body.repository
     if (repo && typeof repo === 'object' && 'directory' in repo) {
-      const dir = (repo as { directory?: unknown }).directory
+      const { directory: dir, url } = repo as { directory?: unknown; url?: unknown }
+      if (githubUrl !== undefined && !npmRepoMatchesGithub(typeof url === 'string' ? url : null, githubUrl)) {
+        return null
+      }
       return typeof dir === 'string' && dir.trim() ? dir : null
     }
     return null

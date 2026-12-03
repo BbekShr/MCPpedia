@@ -10,6 +10,7 @@ config({ path: '.env.local' })
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
+import { staleTrendingIds, stripTrendingTags } from './lib/trending'
 
 const supabase = createAdminClient('bot-track-trending')
 
@@ -43,6 +44,19 @@ async function main() {
     console.log(`Checking ${servers.length} servers for star changes...\n`)
     run.addProcessed(servers.length)
 
+    // Which rows the last run tagged. There is no way to ask PostgREST for
+    // "rows with a tag starting `trending:`", so each run records the ids it
+    // tagged in its bot_runs summary and the next run reads them back.
+    const { data: lastRun } = await supabase
+      .from('bot_runs')
+      .select('summary')
+      .eq('bot_name', 'track-trending')
+      .not('summary->tagged_ids', 'is', null)
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const taggedIds: string[] = []
+
     const trending: Array<{ slug: string; name: string; gain: number; current: number }> = []
 
     for (const server of servers) {
@@ -57,8 +71,14 @@ async function main() {
       const gain = currentStars - previousStars
 
       // Always update star count; also update trending tag
-      const tags: string[] = (server.tags || []).filter((t: string) => !t.startsWith('trending:'))
-      if (gain >= 10) tags.push(`trending:${gain}`)
+      const tags = stripTrendingTags(server.tags)
+      if (gain >= 10) {
+        tags.push(`trending:${gain}`)
+        taggedIds.push(server.id)
+        // Recorded as we go, so a run that dies partway still tells the next
+        // one what it tagged (fail() writes the summary too).
+        run.setSummary({ tagged_ids: taggedIds })
+      }
 
       await supabase.from('servers').update({
         github_stars: currentStars,
@@ -73,6 +93,19 @@ async function main() {
       await new Promise(r => setTimeout(r, 150))
     }
 
+    // Untag what the last run tagged and this run never looked at.
+    const stale = staleTrendingIds(lastRun?.summary?.tagged_ids, servers.map(s => s.id))
+    let untagged = 0
+    for (const id of stale) {
+      const { data: row } = await supabase.from('servers').select('tags').eq('id', id).maybeSingle()
+      if (!row) continue
+      const tags = stripTrendingTags(row.tags)
+      if (tags.length === (row.tags || []).length) continue
+      const { error } = await supabase.from('servers').update({ tags }).eq('id', id)
+      if (!error) untagged++
+    }
+    console.log(`Cleared ${untagged} stale trending tag(s)\n`)
+
     // Sort by gain
     trending.sort((a, b) => b.gain - a.gain)
 
@@ -82,7 +115,7 @@ async function main() {
     })
 
     console.log(`\nDone. ${trending.length} servers gained stars.`)
-    run.setSummary({ trending: trending.length })
+    run.setSummary({ trending: trending.length, tagged_ids: taggedIds, untagged })
     await run.finish()
   } catch (err) {
     await run.fail(String(err))

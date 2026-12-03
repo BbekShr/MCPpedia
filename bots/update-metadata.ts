@@ -169,7 +169,7 @@ async function main() {
     // entries, inherits a following it did not earn — and that following is
     // worth up to 5 maintenance points and a slot on the trending list.
     const npmDirectory = server.npm_package
-      ? await fetchNpmRepositoryDirectory(server.npm_package)
+      ? await fetchNpmRepositoryDirectory(server.npm_package, server.github_url)
       : null
     const attribution = decideStarAttribution({
       npmDirectory,
