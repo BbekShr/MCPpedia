@@ -1,0 +1,60 @@
+---
+title: "Security Alert: 2 high-severity advisories affecting Codebase Memory Mcp"
+description: "2 new security advisories across 1 MCP server, with severity and remediation for each."
+hook: "2 high-severity advisories just landed against 1 MCP server in the catalog. If one of them is in your client config, this is an action item."
+date: "2026-12-03"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+MCPpedia picked up 2 high-severity advisories affecting 1 catalogued MCP server in the last seven days. Details, and what to do about each, below.
+
+<StatGrid>
+  <Stat value="2" label="New Advisories" detail="Last 7 days" />
+  <Stat value="0" label="Critical" detail="Highest severity" />
+  <Stat value="1" label="Servers Affected" detail="In the catalog" />
+</StatGrid>
+
+<Callout type="warning">If you run any server listed here, treat this as an action item rather than a newsletter. Check the version you have deployed against the advisory before your next agent run.</Callout>
+
+<SectionLabel>The Advisories</SectionLabel>
+
+## CVE-2026-114495 — HIGH
+
+**codebase-memory-mcp: Heap buffer overflow on artifact import via int-truncated decompression capacity**
+
+Affects [Codebase Memory Mcp](/s/codebase-memory-mcp).
+
+<ServerCardMini slug="codebase-memory-mcp" name="Codebase Memory Mcp" />
+
+When a repository contains a `.codebase-memory/` artifact, indexing it imports the artifact automatically. Before 0.9.0 the decompression buffer was allocated with the 64-bit `original_size` from the attacker-controlled `artifact.json`, but the capacity handed to the Zstandard decompressor was truncated to `int`. A size with bit 31 set became negative, was sign-extended back to a huge `size_t`, and the decompressor wrote the frame's full content past the real allocation.
+
+*Published 2026-12-01.*
+
+---
+
+## CVE-2026-114494 — HIGH
+
+**codebase-memory-mcp: Stack out-of-bounds write in query_graph via a RETURN or WITH clause with more than 32 items**
+
+Affects [Codebase Memory Mcp](/s/codebase-memory-mcp).
+
+<ServerCardMini slug="codebase-memory-mcp" name="Codebase Memory Mcp" />
+
+Before 0.9.0 the Cypher parser did not bound the number of projection items in a `RETURN` or `WITH` clause, while the projection executors indexed fixed 32-element stack arrays with a loop bounded by the parsed count. A query with more than 32 projection items written through the `query_graph` tool wrote past those arrays. A related path read uninitialized stack slots when building result columns, even when no node matched. Stack memory corruption in the server process
+
+*Published 2026-12-01.*
+
+---
+
+## What to do
+
+1. Check which of these servers your client config actually loads — an MCP server you installed once and forgot still runs with the permissions you gave it.
+2. Upgrade to a patched version where the advisory names one.
+3. Where no patch exists, remove the server from your config until one does.
+
+Each affected server's page on MCPpedia carries its full advisory list and current security score.
+
+---
+
+*Compiled automatically from the MCPpedia catalog on 2026-12-03. Scores are the MCPpedia 0–100 rating — security, maintenance, efficiency, documentation and compatibility, weighted as described in the [scoring methodology](/methodology). Browse the full catalog at [mcppedia.org/servers](/servers), or compare any two servers side by side with the [comparison tool](/compare).*
