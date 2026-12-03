@@ -1,14 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import {
   renderArticle,
-  renderWeeklyRoundup,
+  renderWeeklyIssue,
   renderSpotlight,
   renderTrending,
   renderSecurityAlert,
   renderCategoryDeepDive,
   mdxText,
   type ServerRow,
+  type WeeklyPick,
 } from '@/bots/lib/blog-templates'
+import { splitTrailingMeta } from '@/bots/lib/weekly-issue'
 
 const server = (over: Partial<ServerRow> = {}): ServerRow => ({
   slug: 'example-server',
@@ -41,22 +43,81 @@ describe('mdxText', () => {
   })
 })
 
-describe('renderWeeklyRoundup', () => {
-  const stats = { totalServers: 35075, newThisWeek: 12 }
+describe('renderWeeklyIssue', () => {
+  const pick: WeeklyPick = {
+    slug: 'example-server',
+    name: 'Example Server',
+    tagline: 'Does a useful thing.',
+    github_stars: 4200,
+    starGain: 310,
+    score_total: 91,
+    tool_count: 3,
+    license: 'MIT',
+    requires_api_key: false,
+    transport: ['stdio'],
+    tools: [
+      { name: 'search', description: 'Search the index.' },
+      { name: 'Troubleshooting', description: 'make doctor checks the host.' },
+    ],
+    install_configs: { 'claude-desktop': { mcpServers: { example: { command: 'uvx', args: ['example'] } } } },
+  }
+  const patchItems = [
+    {
+      slug: 'popular-server',
+      name: 'Popular Server',
+      github_stars: 49000,
+      critical: 0,
+      high: 2,
+      withFix: 2,
+      advisories: [{ id: 'CVE-2026-1', severity: 'high', title: 'Heap overflow on import', fixed_version: '1.2.3' }],
+    },
+  ]
+  const patchTotals = { advisories: 203, servers: 103, critical: 18, high: 185 }
+  const finding = {
+    key: 'new-signal',
+    value: '60',
+    label: 'of 5,169 new servers have 50+ stars',
+    statement: '5,169 servers were added to the catalog in the last 7 days.',
+  }
 
-  it('returns null when there is nothing to report', () => {
-    expect(renderWeeklyRoundup([], [], stats)).toBeNull()
+  it('returns null without a pick', () => {
+    expect(renderWeeklyIssue({ pick: { slug: '' } })).toBeNull()
   })
 
-  it('reports only counts it was given', () => {
-    const out = renderWeeklyRoundup([server()], [], stats)!
-    expect(out.body).toContain('35,075')
+  it('carries all three parts from the data it was given', () => {
+    const out = renderWeeklyIssue({ pick, patchItems, patchTotals, finding })!
     expect(out.body).toContain('[Example Server](/s/example-server)')
+    expect(out.body).toContain('[Popular Server](/s/popular-server)')
+    expect(out.body).toContain('203 critical or high-severity advisories across 103 active servers')
+    expect(out.body).toContain('5,169 servers were added')
     expect(out.title.length).toBeLessThanOrEqual(79)
   })
 
+  // The old roundup shipped the same title five weeks running. The title has
+  // to turn on the pick, not on catalog counts.
+  it('names the pick in the title', () => {
+    const out = renderWeeklyIssue({ pick, patchItems, patchTotals, finding })!
+    expect(out.title).toContain('Example Server')
+  })
+
+  // Stored tools are scraped from READMEs and include prose fragments filed as
+  // tool names. A template cannot tell which are real, so it prints none — and
+  // counts tools from tool_count, not from the trimmed list's length.
+  it('prints the stored install config but not the scraped tool list', () => {
+    const out = renderWeeklyIssue({ pick })!
+    expect(out.body).toContain('"command": "uvx"')
+    expect(out.body).not.toContain('Troubleshooting')
+    expect(out.body).toContain('tools={3}')
+    expect(out.body).toContain('3 tools')
+  })
+
+  it('says so plainly when nothing needs patching', () => {
+    const out = renderWeeklyIssue({ pick, patchItems: [] })!
+    expect(out.body).toContain('No critical or high-severity advisories were recorded')
+  })
+
   it('escapes hostile server names into the body and props', () => {
-    const out = renderWeeklyRoundup([server({ name: 'Evil <script> {x}' })], [], stats)!
+    const out = renderWeeklyIssue({ pick: { ...pick, name: 'Evil <script> {x}' } })!
     expect(out.body).not.toMatch(/<script>/)
     expect(out.body).not.toMatch(/\{x\}/)
   })
@@ -151,6 +212,21 @@ describe('renderArticle', () => {
     expect(meta.title).toBeTruthy()
     expect(meta.description.length).toBeLessThanOrEqual(160)
     expect(meta.hook).toBeTruthy()
+  })
+
+  // The weekly issue has a ```json install config in its body. The metadata is
+  // the LAST block, and the install config must survive in the article.
+  it('keeps the weekly install config in the body and the metadata last', () => {
+    const out = renderArticle('weekly-roundup', {
+      pick: {
+        slug: 'example-server',
+        name: 'Example Server',
+        install_configs: { 'claude-desktop': { mcpServers: { example: { command: 'uvx' } } } },
+      },
+    })!
+    const { body, meta } = splitTrailingMeta(out)
+    expect(meta?.title).toContain('Example Server')
+    expect(body).toContain('"command": "uvx"')
   })
 
   it('returns null for a type it cannot render', () => {

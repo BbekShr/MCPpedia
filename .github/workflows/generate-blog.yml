@@ -37,10 +37,9 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-      # 2) Generate each planned article with the Claude Code action. This bills
-      #    a Claude subscription via CLAUDE_CODE_OAUTH_TOKEN instead of Anthropic
-      #    API credits — generate it locally with `claude setup-token` (Pro/Max)
-      #    and store it as the CLAUDE_CODE_OAUTH_TOKEN repository secret.
+      # 2) Generate each planned article with Claude. CLAUDE_CODE_OAUTH_TOKEN
+      #    holds either a subscription token from `claude setup-token` (Pro/Max,
+      #    starts sk-ant-oat01-) or an API key, which bills the key's account.
       #
       #    Verify the secret with the Verify Claude Token workflow after every
       #    refresh. This step failed silently from 2026-06-25 to 2026-08-28
@@ -51,25 +50,54 @@ jobs:
       #
       #    continue-on-error: the render fallback below is the whole point. A bad
       #    token must cost one plainer post, not another nine silent weeks.
-      - name: Generate article 0 with Claude (subscription)
+      #
+      # The blog calls the Claude Code CLI directly. It used to go through
+      # anthropics/claude-code-base-action, but on 2026-12-03 that action was
+      # refused with "Credit balance is too low" for the same credential and
+      # model that the plain CLI used successfully, and it hides the error
+      # text. Verify Claude Token still runs the action, so the difference
+      # stays visible.
+      - name: Install Claude Code CLI
+        if: steps.prep.outputs.job_count != '0'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Generate article 0 with Claude
         if: steps.prep.outputs.job_count == '1' || steps.prep.outputs.job_count == '2'
         continue-on-error: true
-        uses: anthropics/claude-code-base-action@main
         timeout-minutes: 15
-        with:
-          prompt_file: blog-work/prompt-0.txt
-          claude_args: "--allowedTools Write --model ${{ steps.prep.outputs.model_0 }}"
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p --allowedTools Write --model "${{ steps.prep.outputs.model_0 }}" --output-format json \
+            < blog-work/prompt-0.txt > "${RUNNER_TEMP}/claude-result-0.json" 2>&1 || true
+          node -e "
+            const fs = require('fs');
+            const raw = fs.readFileSync(process.env.RUNNER_TEMP + '/claude-result-0.json', 'utf8');
+            let j;
+            try { j = JSON.parse(raw.slice(raw.indexOf('{'))); }
+            catch { console.log(raw.slice(0, 2000)); process.exit(1); }
+            console.log(JSON.stringify({ is_error: j.is_error, api_error_status: j.api_error_status, num_turns: j.num_turns, cost_usd: j.total_cost_usd }, null, 2));
+            if (j.is_error) { console.log('Claude failed: ' + String(j.result).slice(0, 500)); process.exit(1); }
+          "
 
-      - name: Generate article 1 with Claude (subscription)
+      - name: Generate article 1 with Claude
         if: steps.prep.outputs.job_count == '2'
         continue-on-error: true
-        uses: anthropics/claude-code-base-action@main
         timeout-minutes: 15
-        with:
-          prompt_file: blog-work/prompt-1.txt
-          claude_args: "--allowedTools Write --model ${{ steps.prep.outputs.model_1 }}"
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p --allowedTools Write --model "${{ steps.prep.outputs.model_1 }}" --output-format json \
+            < blog-work/prompt-1.txt > "${RUNNER_TEMP}/claude-result-1.json" 2>&1 || true
+          node -e "
+            const fs = require('fs');
+            const raw = fs.readFileSync(process.env.RUNNER_TEMP + '/claude-result-1.json', 'utf8');
+            let j;
+            try { j = JSON.parse(raw.slice(raw.indexOf('{'))); }
+            catch { console.log(raw.slice(0, 2000)); process.exit(1); }
+            console.log(JSON.stringify({ is_error: j.is_error, api_error_status: j.api_error_status, num_turns: j.num_turns, cost_usd: j.total_cost_usd }, null, 2));
+            if (j.is_error) { console.log('Claude failed: ' + String(j.result).slice(0, 500)); process.exit(1); }
+          "
 
       # 3) Turn the generated prose back into MDX posts and update .meta.json.
       #    Emits a `written` output so the fallback below can tell an empty model
@@ -87,6 +115,7 @@ jobs:
       #    empty output — build the same planned articles from catalog data via
       #    bots/lib/blog-templates.ts. Plainer posts, but the blog ships.
       #    .meta.json dedup means anything the model DID write is not repeated.
+      #    The run is then failed on purpose by the last step below.
       - name: Fall back to rendered articles
         id: fallback
         if: |
@@ -147,3 +176,15 @@ jobs:
             echo "### ✅ Blog published from Claude" >> $GITHUB_STEP_SUMMARY
             echo "Articles written: ${{ steps.finalize.outputs.written }}" >> $GITHUB_STEP_SUMMARY
           fi
+
+      # The summary above was not loud enough: from 2026-10-27 the model step
+      # failed on every run, each run finished green, and six consecutive weekly
+      # posts shipped from the template before anyone noticed. A red run sends
+      # the failure email a step summary never does. This runs AFTER the commit
+      # step, so the template post has already shipped — the blog does not go
+      # dark, it just stops pretending the run was healthy.
+      - name: Fail the run when the model wrote nothing
+        if: steps.fallback.outcome == 'success'
+        run: |
+          echo "::error title=Weekly issue published from the template::The Claude step wrote no article, so the template fallback shipped instead. Run the Verify Claude Token workflow, and check the model id in bots/lib/blog-planning.ts."
+          exit 1

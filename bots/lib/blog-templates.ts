@@ -19,6 +19,8 @@
  * fact-checked against the real codebase and Supabase, never asserted.
  */
 
+import type { Finding, PatchDigest, PatchItem } from './weekly-issue'
+
 // ---------- Row shapes (only the fields the templates actually read) ----------
 
 export interface ServerRow {
@@ -232,92 +234,156 @@ function footer(): string {
   ].join('\n')
 }
 
-// ---------- Weekly roundup ----------
+// ---------- Weekly issue ----------
 
-export function renderWeeklyRoundup(
-  newServers: ServerRow[],
-  trending: ServerRow[],
-  stats: EcosystemStats,
-): RenderedArticle | null {
-  if (!newServers.length && !trending.length) return null
+export interface WeeklyPick extends Omit<ServerRow, 'tools'> {
+  tools?: Array<{ name: string; description: string }> | null
+  install_configs?: Record<string, unknown> | null
+  license?: string | null
+  requires_api_key?: boolean | null
+}
 
-  const seed = seedFrom(todayISO())
-  const topNew = newServers.slice(0, 5)
-  const topTrending = trending.slice(0, 5)
-  const lead = topTrending[0] || topNew[0]
+export interface WeeklyIssue {
+  pick: WeeklyPick
+  runnersUp?: WeeklyPick[]
+  patchItems?: PatchItem[]
+  patchTotals?: PatchDigest['totals']
+  finding?: Finding | null
+}
 
-  const opener = variant(
-    [
-      `The MCP catalog grew by ${plural(stats.newThisWeek, 'server')} this week.`,
-      `${plural(stats.newThisWeek, 'new server')} landed in the MCP catalog this week.`,
-      `This week added ${plural(stats.newThisWeek, 'server')} to the MCP catalog.`,
-    ],
-    seed,
-  )
+/** The first client config we hold, as a JSON code block. Never synthesised. */
+function installBlock(pick: WeeklyPick): string[] {
+  const configs = pick.install_configs
+  if (!configs || typeof configs !== 'object') return []
+  const [client, config] = Object.entries(configs)[0] || []
+  if (!client || !config || typeof config !== 'object') return []
+  // A code fence is literal in MDX, so the JSON needs no escaping — but a
+  // stray fence inside a value would close the block early.
+  const json = JSON.stringify(config, null, 2)
+  if (json.includes('```')) return []
+  return [`Config for ${mdxText(client)}, as listed on the server's page:`, '', '```json', json, '```', '']
+}
 
-  const body: string[] = [
-    `${opener} Here is what moved, ranked by the numbers rather than the announcements.`,
-    '',
-    '<StatGrid>',
-    `  <Stat value="${stats.totalServers.toLocaleString('en-US')}" label="Servers Catalogued" detail="Active, non-archived" />`,
-    `  <Stat value="${stats.newThisWeek.toLocaleString('en-US')}" label="Added This Week" detail="Last 7 days" />`,
-    `  <Stat value="${trending.length.toLocaleString('en-US')}" label="Gaining Stars" detail="Trending right now" />`,
-    '</StatGrid>',
-    '',
-  ]
+/**
+ * The weekly issue: one server worth trying, what to patch, one catalog number.
+ *
+ * This is the fallback for a week the model step writes nothing. It has the
+ * same three parts and the same code-chosen servers as the model-written issue;
+ * what it cannot have is an opinion, so it states what the data says and stops.
+ */
+export function renderWeeklyIssue(issue: WeeklyIssue): RenderedArticle | null {
+  const pick = issue?.pick
+  if (!pick?.slug) return null
 
-  if (topNew.length) {
-    body.push(
-      '<SectionLabel>New This Week</SectionLabel>',
-      '',
-      `## ${topNew.length === 1 ? 'The new arrival' : `${topNew.length} new arrivals worth a look`}`,
-      '',
-      `Ordered by MCPpedia score — the highest-rated new entries first.`,
-      '',
-    )
-    topNew.forEach((s, i) => {
-      body.push(`### ${i + 1}. ${mdxText(displayName(s))}`, '')
-      if (s.tagline) body.push(`${clamp(s.tagline, 200)}`, '')
-      body.push(serverCard(s), '', serverSentence(s), '')
-    })
+  const name = displayName(pick)
+  const runnersUp = issue.runnersUp || []
+  const patchItems = issue.patchItems || []
+  const totals = issue.patchTotals || { advisories: 0, servers: 0, critical: 0, high: 0 }
+  const finding = issue.finding || null
+
+  const body: string[] = []
+
+  // --- 1. The pick ---
+  body.push(`## This week's pick: ${mdxText(name)}`, '')
+  if (pick.tagline) body.push(clamp(pick.tagline, 240), '')
+  // `tools` on a pick is the trimmed list built for the model prompt, so its
+  // length is capped; the card and sentences must count from tool_count.
+  const row = (s: WeeklyPick): ServerRow => ({ ...s, tools: null })
+  body.push(serverCard(row(pick)), '')
+
+  const facts: string[] = []
+  if (num(pick.github_stars) > 0) {
+    const gain = num(pick.starGain) > 0 ? ` (${num(pick.starGain).toLocaleString('en-US')} gained in the last seven days)` : ''
+    facts.push(`${plural(num(pick.github_stars), 'GitHub star')}${gain}`)
   }
+  if (num(pick.tool_count) > 0) facts.push(plural(num(pick.tool_count), 'tool'))
+  if (pick.score_total != null) facts.push(`an MCPpedia score of ${num(pick.score_total)}/100`)
+  facts.push('no recorded security advisories')
+  body.push(`${serverLink(row(pick))} has ${proseList(facts)}.`, '')
 
-  if (topTrending.length) {
-    body.push('<SectionLabel>Gaining Stars</SectionLabel>', '', '## What the ecosystem starred', '')
-    const gainer = topTrending[0]
-    if (num(gainer.starGain) > 0) {
-      body.push(
-        `${serverLink(gainer)} led the week with **${plural(num(gainer.starGain), 'new star')}**, reaching ${plural(num(gainer.github_stars), 'star')} total.`,
-        '',
-      )
-    }
-    body.push('| Server | Stars gained | Total stars | Score |', '| --- | ---: | ---: | ---: |')
-    topTrending.forEach(s => {
-      body.push(
-        `| ${serverLink(s)} | ${num(s.starGain) > 0 ? `+${num(s.starGain).toLocaleString('en-US')}` : '—'} | ${num(s.github_stars).toLocaleString('en-US')} | ${s.score_total != null ? `${num(s.score_total)}/100` : '—'} |`,
-      )
+  // The tool list itself is deliberately not printed. Stored tools are scraped
+  // from READMEs and a meaningful share are prose fragments filed as tool names
+  // (the 2026-12-03 pick had "hands", "unknown" and "refuses"). A model can
+  // tell which entries are real; a template cannot, so it links to the page.
+  body.push(`The full tool list and score breakdown are on ${serverLink(row(pick))}'s page.`, '')
+
+  const practical: string[] = []
+  if (pick.license) practical.push(`Licensed ${mdxText(pick.license)}`)
+  if (pick.requires_api_key === true) practical.push('needs an API key')
+  if (pick.requires_api_key === false) practical.push('no API key required')
+  const transports = (pick.transport || []).map(t => mdxText(t))
+  if (transports.length) practical.push(`runs over ${proseList(transports)}`)
+  if (practical.length) body.push(`${practical.join(', ')}.`, '')
+
+  body.push(...installBlock(pick))
+
+  if (runnersUp.length) {
+    body.push('### Also worth a look', '')
+    runnersUp.forEach(s => {
+      const tagline = s.tagline ? ` ${clamp(s.tagline, 160)}` : ''
+      body.push(`- ${serverSentence(row(s))}${tagline}`)
     })
     body.push('')
   }
 
-  if (lead) {
+  // --- 2. What to patch ---
+  body.push('---', '', '## What to patch this week', '')
+  if (patchItems.length === 0) {
+    body.push('No critical or high-severity advisories were recorded against active servers in the last seven days.', '')
+  } else {
     body.push(
-      `<Callout type="tip">Every number above is read straight from the catalog the morning this post went out — star counts, tool counts and scores included. Check any of them on the server's own page.</Callout>`,
+      `MCPpedia recorded ${plural(totals.advisories, 'critical or high-severity advisory', 'critical or high-severity advisories')} across ${plural(totals.servers, 'active server')} in the last seven days, ${totals.critical.toLocaleString('en-US')} of them critical. The ${patchItems.length === 1 ? 'most widely used affected server' : `${patchItems.length} most widely used affected servers`}:`,
+      '',
+    )
+    patchItems.forEach(item => {
+      const link = serverLink({ slug: item.slug, name: item.name })
+      const count = item.critical + item.high
+      const severity = item.critical > 0 ? `${item.critical} critical` : 'all high severity'
+      const worst = item.advisories[0]
+      const fix =
+        item.withFix === count
+          ? 'A fixed version is listed for each.'
+          : item.withFix > 0
+            ? `A fixed version is listed for ${item.withFix} of them.`
+            : 'No fixed version is listed yet.'
+      body.push(
+        `- ${link} — ${plural(count, 'advisory', 'advisories')} (${severity}).${worst?.title ? ` Worst: ${clamp(worst.title, 120)}.` : ''} ${fix}`,
+      )
+    })
+    body.push(
+      '',
+      `<Callout type="warning">If one of these is in your client config, check the version you run against the advisory list on its MCPpedia page before your next agent session.</Callout>`,
+      '',
+    )
+  }
+
+  // --- 3. One number ---
+  if (finding) {
+    body.push(
+      '---',
+      '',
+      '## One number',
+      '',
+      '<StatGrid>',
+      `  <Stat value="${propText(finding.value)}" label="${propText(finding.label)}" />`,
+      '</StatGrid>',
+      '',
+      mdxText(finding.statement),
       '',
     )
   }
 
   body.push(footer())
 
-  const leadName = lead ? displayName(lead) : 'the MCP ecosystem'
+  const patchPhrase = totals.servers > 0 ? `${plural(totals.servers, 'server')} to patch` : 'nothing urgent to patch'
   return {
-    title: `MCP Weekly: ${stats.newThisWeek.toLocaleString('en-US')} New Servers, ${clamp(leadName, 28)} Leads on Stars`.slice(0, 79),
+    title: clamp(`${name}: this week's MCP pick, plus ${patchPhrase}`, 79),
     description: clamp(
-      `${plural(stats.newThisWeek, 'new MCP server')} this week across a catalog of ${stats.totalServers.toLocaleString('en-US')}, with ${plural(trending.length, 'server')} gaining stars.`,
+      `This week's MCP server worth trying is ${name}. Plus ${totals.advisories.toLocaleString('en-US')} critical and high advisories across ${plural(totals.servers, 'active server')}.`,
       158,
     ),
     hook: clamp(
-      `${plural(stats.newThisWeek, 'new MCP server')} shipped this week. ${lead ? `${displayName(lead)} took the star lead.` : ''} The full ranked breakdown, straight from the catalog.`,
+      `${name} is this week's MCP server worth installing${num(pick.starGain) > 0 ? ` — ${num(pick.starGain).toLocaleString('en-US')} new stars in seven days` : ''}. Also: ${patchPhrase}.`,
       220,
     ),
     body: body.join('\n'),
@@ -661,11 +727,7 @@ export function renderArticle(type: string, data: Record<string, unknown>): stri
 
   switch (type) {
     case 'weekly-roundup':
-      article = renderWeeklyRoundup(
-        (data.newServers as ServerRow[]) || [],
-        (data.trending as ServerRow[]) || [],
-        (data.stats as EcosystemStats) || { totalServers: 0, newThisWeek: 0 },
-      )
+      article = renderWeeklyIssue(data as unknown as WeeklyIssue)
       break
     case 'server-spotlight':
       article = renderSpotlight(data.server as ServerRow)

@@ -1,14 +1,15 @@
 /**
  * Blog Generator — auto-generates blog posts from MCPpedia data.
- * Runs weekly (Tuesday) via GitHub Actions. Produces 1 MDX article per run, on
- * Sonnet 5.
- * Also runs daily in --security-only mode to publish urgent CVE alerts immediately.
+ * Runs weekly (Tuesday) via GitHub Actions and produces 1 MDX article per run:
+ * the weekly issue (one server worth trying, what to patch, one catalog
+ * finding — selection logic in lib/weekly-issue.ts).
+ * Also runs daily in --security-only mode to publish urgent CVE alerts. Alerts
+ * are planned ONLY in that mode, so they can never take the weekly's slot.
  *
- * --render (the mode both workflows now use) builds each article from Supabase
- * data through the templates in lib/blog-templates.ts. No model, no credential.
- * The model-backed paths below (--prepare/--finalize via the Claude Code action,
- * and runFull via the Anthropic API) are retained for manual dispatch, but the
- * schedule no longer depends on either — see the note on renderMode.
+ * Both workflows run --prepare, hand the prompt to the Claude Code action, then
+ * --finalize. --render builds the same planned article from the templates in
+ * lib/blog-templates.ts with no model and no credential; the workflows use it
+ * as the fallback when the model step writes nothing.
  */
 
 import { config } from 'dotenv'
@@ -20,6 +21,21 @@ import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { renderArticle } from './lib/blog-templates'
 import { MAX_JOBS, DEFAULT_MODEL, modelForType } from './lib/blog-planning'
+import {
+  PICK_MEMORY,
+  PICK_MIN_SCORE,
+  PICK_MIN_STARS,
+  PICK_MIN_TOOLS,
+  buildPatchDigest,
+  pickFinding,
+  rankPicks,
+  splitTrailingMeta,
+  summarizeTools,
+  type AdvisoryInput,
+  type CatalogCounts,
+  type Finding,
+  type PatchDigest,
+} from './lib/weekly-issue'
 
 const supabase = createAdminClient('bot-generate-blog')
 const blogDir = path.join(process.cwd(), 'content', 'blog')
@@ -50,6 +66,12 @@ interface Meta {
   // daily --security-only run doesn't regenerate a near-duplicate article every
   // day a CVE stays inside the 7-day lookback window. Bounded in main().
   publishedCveIds: string[]
+  // Lead picks of past weekly issues, newest first. rankPicks bars the most
+  // recent PICK_MEMORY of them from leading again, so the weekly cannot open on
+  // the same server week after week the way the old roundup did.
+  weeklyPickSlugs: string[]
+  // Key of the catalog finding the last weekly issue ran, for rotation.
+  lastFindingKey: string | null
 }
 
 // ---------- SEO Keyword Targets ----------
@@ -165,6 +187,8 @@ function loadMeta(): Meta {
     lastSeoTopicIndex: -1,
     publishedSeoTopics: [],
     publishedCveIds: [],
+    weeklyPickSlugs: [],
+    lastFindingKey: null,
   }
   if (!fs.existsSync(metaPath)) return defaults
   try {
@@ -230,21 +254,10 @@ async function callClaude(
 
 // ---------- Data Gathering ----------
 
-async function getNewServers() {
-  const { data } = await supabase
-    .from('servers')
-    .select('slug, name, tagline, categories, github_stars, score_total, tool_count')
-    .gte('created_at', daysAgo(7))
-    .eq('is_archived', false)
-    .order('score_total', { ascending: false })
-    .limit(20)
-  return data || []
-}
-
 async function getTrendingServers() {
   const { data } = await supabase
     .from('servers')
-    .select('slug, name, tagline, github_stars, tags, score_total, categories, tool_count')
+    .select('slug, name, tagline, github_stars, tags, score_total, categories, tool_count, cve_count, github_url')
     .eq('is_archived', false)
     .not('tags', 'is', null)
     .order('github_stars', { ascending: false })
@@ -330,6 +343,125 @@ async function getEcosystemStats() {
   return { totalServers: totalServers || 0, newThisWeek: newThisWeek || 0 }
 }
 
+// ---------- Weekly issue data ----------
+
+/** Servers added in the last 30 days that already clear the pick floor. */
+async function getRecentAdoptedServers() {
+  const { data, error } = await supabase
+    .from('servers')
+    .select('slug, name, tagline, github_stars, score_total, categories, tool_count, cve_count, github_url')
+    .gte('created_at', daysAgo(30))
+    .eq('is_archived', false)
+    .gte('github_stars', PICK_MIN_STARS)
+    .gte('tool_count', PICK_MIN_TOOLS)
+    .gte('score_total', PICK_MIN_SCORE)
+    .order('github_stars', { ascending: false })
+    .limit(20)
+  if (error) console.error('getRecentAdoptedServers error:', error.message)
+  // starGain lives in the trending tag; a server here on recency has none.
+  return (data || []).map(s => ({ ...s, starGain: 0 }))
+}
+
+/**
+ * Everything the writer needs about the (at most three) chosen servers. Tools
+ * are trimmed to name + short description before they leave this function —
+ * the raw arrays carry input schemas and are far too large for a prompt.
+ */
+async function getPickDetails(slugs: string[]) {
+  const { data, error } = await supabase
+    .from('servers')
+    .select('slug, name, tagline, description, categories, github_stars, github_url, github_last_commit, license, score_total, score_security, score_maintenance, score_documentation, score_efficiency, score_compatibility, tool_count, tools, transport, compatible_clients, install_configs, requires_api_key, npm_package, pip_package, cve_count')
+    .in('slug', slugs)
+  if (error) console.error('getPickDetails error:', error.message)
+  return (data || []).map(s => ({ ...s, tools: summarizeTools(s.tools) }))
+}
+
+/**
+ * The week's critical/high advisories, windowed on discovery time for the same
+ * reason getSecurityAlerts is. No description column: the digest only needs
+ * titles, and a week can be several hundred rows.
+ */
+async function getWeekAdvisories(): Promise<AdvisoryInput[]> {
+  const { data, error } = await supabase
+    .from('security_advisories')
+    .select('id, cve_id, severity, title, fixed_version, servers(slug, name, github_stars, is_archived)')
+    .gte('created_at', daysAgo(7))
+    .in('severity', ['critical', 'high'])
+    .limit(500)
+  if (error) console.error('getWeekAdvisories error:', error.message)
+  return (data || []) as AdvisoryInput[]
+}
+
+/** Head-only counts behind the catalog finding. Six cheap count queries. */
+async function getCatalogCounts(): Promise<CatalogCounts> {
+  const active = () => supabase.from('servers').select('id', { count: 'exact', head: true }).eq('is_archived', false)
+  const [total, newThisWeek, newScore80, newStars50, withTools, noRepo] = await Promise.all([
+    active(),
+    active().gte('created_at', daysAgo(7)),
+    active().gte('created_at', daysAgo(7)).gte('score_total', 80),
+    active().gte('created_at', daysAgo(7)).gte('github_stars', 50),
+    active().gte('tool_count', 1),
+    active().is('github_url', null),
+  ])
+  return {
+    total: total.count || 0,
+    newThisWeek: newThisWeek.count || 0,
+    newScore80: newScore80.count || 0,
+    newStars50: newStars50.count || 0,
+    withTools: withTools.count || 0,
+    noRepo: noRepo.count || 0,
+  }
+}
+
+interface WeeklyIssueData {
+  pick: Record<string, unknown> & { slug: string }
+  runnersUp: Array<Record<string, unknown> & { slug: string }>
+  patchItems: PatchDigest['items']
+  patchTotals: PatchDigest['totals']
+  finding: Finding | null
+  stats: { totalServers: number; newThisWeek: number }
+}
+
+/**
+ * Assemble the weekly issue, or null when no server clears the pick floor.
+ * Skipping a week is the right outcome there: the whole point of the format is
+ * that the lead recommendation is one a reader could act on.
+ */
+async function getWeeklyIssueData(meta: Meta): Promise<WeeklyIssueData | null> {
+  const [trending, recent] = await Promise.all([getTrendingServers(), getRecentAdoptedServers()])
+  const ranked = rankPicks(trending, recent, meta.weeklyPickSlugs)
+  if (ranked.length === 0) {
+    console.log('  Weekly issue: no eligible pick this week — skipping.')
+    return null
+  }
+
+  const [details, advisories, counts] = await Promise.all([
+    getPickDetails(ranked.map(s => s.slug)),
+    getWeekAdvisories(),
+    getCatalogCounts(),
+  ])
+
+  // Re-attach starGain (it lives in a tag, not a column) and keep ranked order.
+  const detailed = ranked
+    .map(r => {
+      const d = details.find(x => x.slug === r.slug)
+      return d ? { ...d, starGain: r.starGain || 0 } : null
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null)
+  if (detailed.length === 0) return null
+
+  const digest = buildPatchDigest(advisories)
+  return {
+    pick: detailed[0],
+    // Runners-up get a sentence each; their tool lists are not needed.
+    runnersUp: detailed.slice(1).map(s => ({ ...s, tools: [] })),
+    patchItems: digest.items,
+    patchTotals: digest.totals,
+    finding: pickFinding(counts, meta.lastFindingKey),
+    stats: { totalServers: counts.total, newThisWeek: counts.newThisWeek },
+  }
+}
+
 // ---------- CLI Flags ----------
 
 const securityOnly = process.argv.includes('--security-only')
@@ -385,34 +517,37 @@ async function planArticles(meta: Meta): Promise<ArticlePlan[]> {
   const plans: ArticlePlan[] = []
   const today = todayStr()
 
-  // Priority 1: Security alerts (always checked, even in security-only mode).
-  // Dedup against advisories we've already covered, so the daily --security-only
-  // run doesn't republish the same CVE every day it sits in the 7-day lookback
-  // window — that was both a cost sink and a source of near-duplicate posts.
-  const alerts = await getSecurityAlerts()
-  const newAlerts = alerts.filter(a => !meta.publishedCveIds.includes(alertKey(a)))
-  if (newAlerts.length > 0) {
-    plans.push({
-      type: 'security-alert',
-      data: { alerts: newAlerts },
-      prompt: buildSecurityAlertPrompt(newAlerts),
-    })
+  // Security alerts belong to the daily --security-only run, and only to it.
+  // They used to be planned here on every run at top priority; with MAX_JOBS at
+  // 1 that meant any Tuesday with a fresh advisory spent the week's only slot
+  // on an alert and the weekly never ran (2026-12-02). The daily run publishes
+  // the same alert half an hour later either way.
+  if (securityOnly) {
+    // Dedup against advisories we've already covered, so the daily run doesn't
+    // republish the same CVE every day it sits in the 7-day lookback window —
+    // that was both a cost sink and a source of near-duplicate posts.
+    const alerts = await getSecurityAlerts()
+    const newAlerts = alerts.filter(a => !meta.publishedCveIds.includes(alertKey(a)))
+    if (newAlerts.length > 0) {
+      plans.push({
+        type: 'security-alert',
+        data: { alerts: newAlerts },
+        prompt: buildSecurityAlertPrompt(newAlerts),
+      })
+    }
+    return plans
   }
 
-  // In security-only mode, stop here — only publish if there are actual alerts
-  if (securityOnly) return plans
-
-  // Priority 2: Weekly roundup (once per week)
+  // Priority 1: the weekly issue (once per week). The category key stays
+  // 'weekly-roundup' — the blog index, post page and OG image all key off it.
   const hasRoundupThisWeek = meta.lastRoundupDate && daysBetween(meta.lastRoundupDate, today) < 6
   if (!hasRoundupThisWeek) {
-    const newServers = await getNewServers()
-    const trending = await getTrendingServers()
-    const stats = await getEcosystemStats()
-    if (newServers.length > 0 || trending.length > 0) {
+    const issue = await getWeeklyIssueData(meta)
+    if (issue) {
       plans.push({
         type: 'weekly-roundup',
-        data: { newServers, trending, stats },
-        prompt: buildWeeklyRoundupPrompt(newServers, trending, stats),
+        data: { ...issue },
+        prompt: buildWeeklyIssuePrompt(issue),
       })
     }
   }
@@ -556,19 +691,62 @@ Also return a JSON block at the very end of your response (after the article) wi
 {"title": "Short punchy title under 80 chars", "description": "One sentence summary under 160 chars", "hook": "A provocative 1-2 sentence hook for social media sharing. Make it specific, surprising, or contrarian. Use real numbers. This is what people see on Twitter/LinkedIn — make them click."}
 \`\`\``
 
-function buildWeeklyRoundupPrompt(newServers: unknown[], trending: unknown[], stats: Record<string, unknown>): string {
-  return `Write a WEEKLY ROUNDUP article (800-1200 words) about what happened in the MCP ecosystem this week.
+function buildWeeklyIssuePrompt(issue: WeeklyIssueData): string {
+  return `Write this week's MCPpedia WEEKLY ISSUE (700-1000 words).
 
-ECOSYSTEM STATS:
-${JSON.stringify(stats, null, 2)}
+The reader is a developer who already uses MCP servers with Claude, Cursor or a similar client. They do not want a list of what was published this week. They want to know one thing worth installing, whether anything they run needs patching, and one thing they did not know. Write for that person: say what you think, and say why.
 
-NEW SERVERS THIS WEEK (${newServers.length} total):
-${JSON.stringify(newServers.slice(0, 10), null, 2)}
+The servers below were chosen in code on adoption signals (GitHub stars, more than one tool, score, no recorded advisories). Do not swap in other servers.
 
-TRENDING SERVERS (by star gain):
-${JSON.stringify(trending.slice(0, 10), null, 2)}
+STRUCTURE — three parts, in this order:
 
-Write the article now. Highlight the most interesting 3-5 new servers and top trending projects. Include ecosystem stats in the intro.`
+1. THE PICK — "## " heading naming the server and what it is for.
+   - Open the article here, with what this server lets you do that you could not easily do before. No ecosystem preamble.
+   - Explain what it does. Where the tool list is trustworthy (see the rules below), name 3-5 tools and what each is for.
+   - Say who should install it and who should skip it. A recommendation with no "skip it if" is an advert.
+   - Include one <ServerCardMini slug="..." name="..." score="..." tools="..." /> for it.
+   - If INSTALL CONFIG is present, show it in a \`\`\`json code block, copied exactly. If it is absent, link to the server page for setup instead. Never write a config yourself.
+   - Then a short "### Also worth a look" with one or two sentences on each RUNNER-UP, linked.
+
+2. WHAT TO PATCH — "## " heading.
+   - Lead with the totals, then the servers in PATCH ITEMS. They are ordered by how widely used the server is.
+   - For each: the server (linked), how many advisories, the worst one in plain words, and the fixed version if one is given.
+   - If a server has many advisories that all name a dependency (Pillow, cryptography, uv), say so in one line rather than listing them.
+   - If PATCH ITEMS is empty, say in two sentences that no critical or high advisories landed on active servers this week, and move on.
+
+3. ONE NUMBER — "## " heading.
+   - Present FINDING.statement. You may rephrase it, but every number must appear exactly as given and you must not change what was counted.
+   - Add two or three sentences on what it means for someone choosing a server. Mark opinion as opinion.
+   - Use one <StatGrid> with a single <Stat value="..." label="..." /> built from FINDING.value and FINDING.label.
+
+RULES FOR THIS ARTICLE:
+- The tool list is scraped from the server's README and is often wrong: document headings ("Installation", "Troubleshooting") and stray words from prose ("hands", "unknown", "refuses") get stored as tool names. Name a tool only if its name and description read like a real callable tool. If most of the list looks scraped, name no tools at all and describe the server from its tagline and description instead. Use tool_count for the number of tools, never the length of the list.
+- Do not describe a capability that is not in the data.
+- starGain is stars gained in the last 7 days. It is 0 for servers that are recent rather than trending; do not mention it when it is 0.
+- Do not call a server "new" unless the data says so. Do not state download counts.
+- Do not mention how many servers were added this week outside of part 3.
+- The title must name the pick. Never use "MCP Weekly" followed by counts.
+- End on a single sentence telling the reader the one thing to do this week.
+
+THE PICK:
+${JSON.stringify({ ...issue.pick, install_configs: undefined }, null, 2)}
+
+INSTALL CONFIG (copy exactly, or omit if empty):
+${JSON.stringify(issue.pick.install_configs ?? null, null, 2)}
+
+RUNNERS-UP:
+${JSON.stringify(issue.runnersUp.map(s => ({ ...s, install_configs: undefined, tools: undefined, description: undefined })), null, 2)}
+
+PATCH TOTALS (critical and high advisories recorded in the last 7 days, active servers only):
+${JSON.stringify(issue.patchTotals, null, 2)}
+
+PATCH ITEMS:
+${JSON.stringify(issue.patchItems, null, 2)}
+
+FINDING:
+${JSON.stringify(issue.finding, null, 2)}
+
+Write the article now.`
 }
 
 function buildSpotlightPrompt(server: Record<string, unknown>): string {
@@ -655,19 +833,17 @@ function buildArticleFromResponse(
   response: string,
   plan: Pick<ArticlePlan, 'type' | 'data'>,
 ): { slug: string; content: string; featuredServers: string[] } | null {
-  // Extract title/description JSON from the end
-  const jsonMatch = response.match(/```json\s*\n?(\{[\s\S]*?\})\s*\n?```/)
+  // Title/description/hook come from the LAST ```json block — an article may
+  // carry json code blocks of its own (the weekly issue's install config).
+  const { body: articleBody, meta: parsed } = splitTrailingMeta(response)
   let title = `MCP Ecosystem Update — ${todayStr()}`
   let description = 'Latest updates from the MCP ecosystem.'
   let hook = ''
 
-  if (jsonMatch) {
-    try {
-      const parsed = JSON.parse(jsonMatch[1])
-      title = parsed.title || title
-      description = parsed.description || description
-      hook = parsed.hook || ''
-    } catch { /* use defaults */ }
+  if (parsed) {
+    title = (typeof parsed.title === 'string' && parsed.title) || title
+    description = (typeof parsed.description === 'string' && parsed.description) || description
+    hook = (typeof parsed.hook === 'string' && parsed.hook) || ''
   }
 
   // For SEO guides, prefer the pre-defined SEO title for consistency
@@ -675,9 +851,6 @@ function buildArticleFromResponse(
     const topic = plan.data.topic as typeof SEO_TOPICS[number]
     title = topic.title
   }
-
-  // Remove the JSON block from the article body
-  const articleBody = response.replace(/```json\s*\n?\{[\s\S]*?\}\s*\n?```/, '').trim()
 
   if (articleBody.length < 200) {
     console.error('  Article too short, skipping')
@@ -724,7 +897,7 @@ function extractServerSlugs(data: Record<string, unknown>): string[] {
 
 function getTagsForType(type: string): string[] {
   const tagMap: Record<string, string[]> = {
-    'weekly-roundup': ['weekly', 'ecosystem', 'new-servers'],
+    'weekly-roundup': ['weekly', 'server-pick', 'security'],
     'server-spotlight': ['spotlight', 'review'],
     'security-alert': ['security', 'cve', 'advisory'],
     'trending': ['trending', 'stars', 'popular'],
@@ -753,6 +926,12 @@ function writeArticleAndUpdateMeta(
   // mark its topic/CVEs as "published".
   if (plan.type === 'weekly-roundup') {
     meta.lastRoundupDate = todayStr()
+    const pick = plan.data.pick as { slug?: string } | undefined
+    if (pick?.slug) {
+      meta.weeklyPickSlugs = [pick.slug, ...meta.weeklyPickSlugs.filter(s => s !== pick.slug)].slice(0, PICK_MEMORY)
+    }
+    const finding = plan.data.finding as Finding | null | undefined
+    if (finding?.key) meta.lastFindingKey = finding.key
   }
   if (plan.type === 'server-spotlight' && result.featuredServers.length > 0) {
     meta.lastSpotlightSlugs = [
