@@ -5,6 +5,7 @@ import {
   pickTopFeatured,
   dedupeAdvisories,
   countOpenAdvisories,
+  countBySeverity,
 } from '../home-tiles'
 import { CATEGORIES } from '../constants'
 import { HOMEPAGE_USECASES } from '@/components/home/UseCases'
@@ -181,5 +182,30 @@ describe('pickTopFeatured with a list of pinned picks', () => {
     const candidates = [s('b2', 'B'), s('c', 'C')]
     expect(pickTopFeatured(candidates, pinned, 'x', 2).map(p => p.slug)).toEqual(['c'])
     expect(pickTopFeatured(candidates, pinned, 'x', 0)).toEqual([])
+  })
+})
+
+describe('countBySeverity', () => {
+  it('counts an advisory once, at the worst severity any row gives it', () => {
+    const rows = [
+      { cve_id: 'CVE-1', severity: 'medium' },
+      { cve_id: 'CVE-1', severity: 'critical' },
+      { cve_id: 'CVE-2', severity: 'low' },
+      { cve_id: null, severity: 'high' },
+      { cve_id: null, severity: 'high' },
+      { cve_id: 'CVE-3', severity: 'something-new' },
+    ]
+    expect(countBySeverity(rows)).toEqual({ critical: 1, high: 2, medium: 0, low: 1, info: 1 })
+  })
+
+  it('sums to the distinct advisory count', () => {
+    const rows = [
+      { cve_id: 'CVE-1', severity: 'high', server_id: 'a' },
+      { cve_id: 'CVE-1', severity: 'high', server_id: 'b' },
+      { cve_id: 'CVE-2', severity: 'info', server_id: 'a' },
+      { cve_id: null, severity: 'low', server_id: 'c' },
+    ]
+    const total = Object.values(countBySeverity(rows)).reduce((a, b) => a + b, 0)
+    expect(total).toBe(countOpenAdvisories(rows).advisories)
   })
 })

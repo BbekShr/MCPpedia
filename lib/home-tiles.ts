@@ -146,3 +146,30 @@ export function countOpenAdvisories(
   }
   return { advisories: ids.size + unnamed, servers: servers.size }
 }
+
+const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
+
+/**
+ * Open advisories per severity, each advisory counted once. An advisory
+ * recorded against several servers takes the worst severity any row gives it,
+ * so the five buckets always sum to countOpenAdvisories().advisories.
+ */
+export function countBySeverity(
+  rows: { cve_id: string | null; severity: string }[],
+): Record<'critical' | 'high' | 'medium' | 'low' | 'info', number> {
+  const worst = new Map<string, string>()
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }
+  const bucket = (sev: string) => (sev in counts ? (sev as keyof typeof counts) : 'info')
+  for (const row of rows) {
+    if (!row.cve_id) {
+      counts[bucket(row.severity)] += 1
+      continue
+    }
+    const seen = worst.get(row.cve_id)
+    if (seen === undefined || (SEVERITY_RANK[row.severity] ?? 5) < (SEVERITY_RANK[seen] ?? 5)) {
+      worst.set(row.cve_id, row.severity)
+    }
+  }
+  for (const sev of worst.values()) counts[bucket(sev)] += 1
+  return counts
+}
