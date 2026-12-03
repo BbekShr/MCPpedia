@@ -48,7 +48,7 @@ MCPpedia gives every server a score from 0 to 100, built from security, maintena
 
 The result is that 5,643 servers score 80 or higher, and 4,503 of them have fewer than ten stars. A repository created yesterday with a license and a tidy README can outscore a project thousands of people depend on. At the same time, 375 servers with 100 or more stars score under 50. The score measures how well a repository is kept, and I was presenting it as if it told you which server to pick.
 
-The weekly roundup on the blog made this visible. It listed the highest scored new servers each week, most of them a few days old, and for five weeks in a row its headline named the same star leader, which is the entry I say below that I do not trust.
+The weekly roundup on the blog made this visible. It listed the highest scored new servers each week, most of them a few days old, and for five weeks in a row its headline was about the same large project leading on stars.
 
 ## What Google made of it
 
@@ -64,11 +64,12 @@ I made three changes this week, and all of them use adoption as the test.
 - The blog now writes a security alert only when the affected server has at least 100 stars. Before, an advisory on a server with three stars got a full article.
 - The weekly pick has to have at least 100 stars, more than one tool and no recorded advisories.
 
-I have not changed the score yet. I would like adoption to count in it, but star counts can be wrong in ways I describe below, and I do not want to replace one misleading number with another.
+I have not changed the score yet. I would like adoption to count in it, but star counts can mislead in the ways I describe below, and I do not want to replace one misleading number with another.
 
 ## Limits of this data
 
-- Star counts are sometimes attached to the wrong project. One registry entry in my catalog points at the NextChat repository and shows its 88,995 stars. The highest star count in the catalog, 487,963, belongs to an entry I do not trust. The ten-star figure above is therefore an upper bound.
+- Star counts are sometimes attached to the wrong project. One entry, published under the name com.ainetcafe/ai-netcafe, links to the NextChat repository and shows its 88,995 stars, and I could not find that name anywhere in the NextChat code.
+- Stars belong to a whole repository. The star leader in the catalog has 487,963 stars and n8n has 212,966, and in both cases the MCP server is one part of a much larger project. The ten-star figure above is therefore an upper bound on servers that people use.
 - Some entries are not servers. A list of MCP servers with 98,769 stars is in the catalog as if it were one.
 - I have a parsed tool list for only 1,687 servers, so I have said nothing here about what the servers do.
 - "No repository on record" means my catalog has no link. Some of those servers may have public code that the registry entry does not mention.

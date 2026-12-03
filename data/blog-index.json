@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-03-80-183-mcp-servers-4-269-with-ten-github-stars",
+    "title": "I catalogued 80,183 MCP servers. 4,269 have ten or more GitHub stars.",
+    "description": "A count of the MCP ecosystem from the MCPpedia catalog on 3 December 2026: how many servers exist, how many show any sign of use, and what my own scoring got wrong.",
+    "hook": "The MCP catalog passed 80,000 servers this week. About one in twenty has ten GitHub stars, and more than half have no public source at all.",
+    "date": "2026-12-03",
+    "tags": [
+      "ecosystem",
+      "data",
+      "analysis"
+    ],
+    "category": "category-deep-dive",
+    "featuredServers": [],
+    "readingTime": 5
+  },
+  {
     "slug": "2026-12-03-security-alert-2-high-severity-advisories-affecting-codebase",
     "title": "Security Alert: 2 high-severity advisories affecting Codebase Memory Mcp",
     "description": "2 new security advisories across 1 MCP server, with severity and remediation for each.",
