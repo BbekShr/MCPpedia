@@ -1,0 +1,78 @@
+---
+title: "I catalogued 80,183 MCP servers. 4,269 have ten or more GitHub stars."
+description: "A count of the MCP ecosystem from the MCPpedia catalog on 3 December 2026: how many servers exist, how many show any sign of use, and what my own scoring got wrong."
+hook: "The MCP catalog passed 80,000 servers this week. About one in twenty has ten GitHub stars, and more than half have no public source at all."
+date: "2026-12-03"
+tags: ["ecosystem","data","analysis"]
+category: "category-deep-dive"
+featuredServers: []
+---
+How many MCP servers would you guess exist today? I run MCPpedia, a catalog that syncs the official MCP registry on a schedule, and on 3 December 2026 it held 80,183 servers that are not archived. I went through the catalog to see how many of them anyone appears to use. The short answer is that very few do, and that my own site was presenting the rest as if they mattered.
+
+Every number below comes from the MCPpedia database on that date. I have listed the limits of the data at the end, because some of them are large.
+
+## The catalog is growing faster than anyone can read it
+
+On 8 April the catalog had 17,581 servers. On 2 November it had 59,856, and a month later it had 80,183, which also means about 20,000 servers arrived in 31 days. In the last seven days alone 5,027 were added.
+
+Most of that growth is hard to call adoption. Of the 5,027 servers added in the last week, 106 have ten or more GitHub stars.
+
+## More than half have no public source
+
+Only 30,836 of the 80,183 servers link to a GitHub repository. The other 49,347 have no repository on record, and 26,472 of those list HTTP as their transport. In simple words, the typical new MCP server is a hosted endpoint that someone registered, and there is no code for you to read before you connect an agent to it.
+
+I found this the most interesting result, because most of the writing about MCP security assumes you can inspect what you install. For the majority of the catalog you cannot.
+
+## Stars, for the servers that have a repository
+
+| GitHub stars | Servers | Share of all 80,183 |
+|---|---|---|
+| Has a repository | 30,836 | 38.5% |
+| 1 or more | 11,487 | 14.3% |
+| 10 or more | 4,269 | 5.3% |
+| 100 or more | 1,559 | 1.9% |
+| 1,000 or more | 423 | 0.5% |
+| 10,000 or more | 90 | 0.1% |
+
+There are 19,349 servers with a repository and zero stars. Stars are a weak measure of use, and I would rather have install counts, but npm download numbers in my data are unreliable and I have left them out. Ten stars is a low bar and 95 percent of the catalog does not clear it.
+
+The servers that do clear it look healthy. Of the 4,269 with ten or more stars, 2,734 had a commit in the last 30 days, and 952 have had no commit for 90 days or longer.
+
+## Security advisories are concentrated in very few servers
+
+77 servers in the catalog currently carry at least one recorded advisory, and 36 of them have ten or more stars. That is a small number next to 80,183, and I believe it says more about what gets scanned than about how safe the rest are. A hosted endpoint with no repository has no dependency list to check, so it cannot show up in this count at all.
+
+## What my own scoring got wrong
+
+MCPpedia gives every server a score from 0 to 100, built from security, maintenance, efficiency, documentation and compatibility. I designed it to reward things I could measure from a repository, such as a license, recent commits and a clear README.
+
+The result is that 5,643 servers score 80 or higher, and 4,503 of them have fewer than ten stars. A repository created yesterday with a license and a tidy README can outscore a project thousands of people depend on. At the same time, 375 servers with 100 or more stars score under 50. The score measures how well a repository is kept, and I was presenting it as if it told you which server to pick.
+
+The weekly roundup on the blog made this visible. It listed the highest scored new servers each week, most of them a few days old, and for five weeks in a row its headline was about the same large project leading on stars.
+
+## What Google made of it
+
+I published a page for almost every server, about 57,000 of them in the sitemap. Google crawled them and declined to keep them. On 3 December, Search Console showed one page of mcppedia.org in the index and 12,441 marked "Crawled, currently not indexed". There was no manual action and the pages render correctly, so I read it as a judgment on the content. Over the last three months the site received 19 clicks from Google.
+
+I think that judgment was fair. A page generated for a day-old repository with one tool does not help the person searching.
+
+## What I changed
+
+I made three changes this week, and all of them use adoption as the test.
+
+- A server page is now submitted to search engines only if it has a description and at least ten GitHub stars, or if a person has reviewed or verified it. That is 4,260 pages. The rest stay on the site and are marked noindex.
+- The blog now writes a security alert only when the affected server has at least 100 stars. Before, an advisory on a server with three stars got a full article.
+- The weekly pick has to have at least 100 stars, more than one tool and no recorded advisories.
+
+I have not changed the score yet. I would like adoption to count in it, but star counts can mislead in the ways I describe below, and I do not want to replace one misleading number with another.
+
+## Limits of this data
+
+- Star counts are sometimes attached to the wrong project. One entry, published under the name com.ainetcafe/ai-netcafe, links to the NextChat repository and shows its 88,995 stars, and I could not find that name anywhere in the NextChat code.
+- Stars belong to a whole repository. The star leader in the catalog has 487,963 stars and n8n has 212,966, and in both cases the MCP server is one part of a much larger project. The ten-star figure above is therefore an upper bound on servers that people use.
+- Some entries are not servers. A list of MCP servers with 98,769 stars is in the catalog as if it were one.
+- I have a parsed tool list for only 1,687 servers, so I have said nothing here about what the servers do.
+- "No repository on record" means my catalog has no link. Some of those servers may have public code that the registry entry does not mention.
+- All counts exclude archived entries.
+
+Overall, I would say the useful part of the MCP ecosystem today is a few thousand servers, and the job of a catalog is to help you find those and tell you plainly about the rest. The full data is open at [mcppedia.org/analytics](/analytics) and through the [API](/mcp), and I would like to hear where these numbers disagree with what you see.
