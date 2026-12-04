@@ -30,7 +30,7 @@ import { createAdminClient, fetchAllRows } from '../bots/lib/supabase'
 import {
   decideStarAttribution,
   fetchNpmRepositoryDirectory,
-  normalizeRepoUrl,
+  repoKey,
 } from '../bots/lib/star-attribution'
 
 const supabase = createAdminClient('script-fix-star-attribution')
@@ -77,7 +77,7 @@ async function main() {
   // assigned to any one of them.
   const serversPerRepo = new Map<string, number>()
   for (const r of rows) {
-    const key = normalizeRepoUrl(r.github_url)
+    const key = repoKey(r.github_url)
     if (key) serversPerRepo.set(key, (serversPerRepo.get(key) || 0) + 1)
   }
 
@@ -90,7 +90,7 @@ async function main() {
   const toZero: Array<{ row: Row; reason: string }> = []
 
   for (const row of candidates) {
-    const shared = serversPerRepo.get(normalizeRepoUrl(row.github_url) || '') ?? 1
+    const shared = serversPerRepo.get(repoKey(row.github_url) || '') ?? 1
 
     // Skip the npm lookup when the shared-repo signal already decides it — one
     // fewer registry request per row, on a catalog this size.
@@ -99,7 +99,7 @@ async function main() {
         ? null
         : await fetchNpmRepositoryDirectory(row.npm_package, row.github_url)
 
-    const verdict = decideStarAttribution({ npmDirectory, serversSharingRepo: shared })
+    const verdict = decideStarAttribution({ npmDirectory, githubUrl: row.github_url, serversSharingRepo: shared })
     if (!verdict.attribute) toZero.push({ row, reason: verdict.reason })
 
     if (row.npm_package && shared <= 1) await new Promise(r => setTimeout(r, 60))

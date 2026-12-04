@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { decideStarAttribution, normalizeRepoUrl, fetchNpmRepositoryDirectory, fetchNpmRepositoryUrl, npmRepoMatchesGithub } from '@/bots/lib/star-attribution'
+import { decideStarAttribution, normalizeRepoUrl, repoKey, isRepoSubdirectoryUrl, fetchNpmRepositoryDirectory, fetchNpmRepositoryUrl, npmRepoMatchesGithub } from '@/bots/lib/star-attribution'
 
 describe('normalizeRepoUrl', () => {
   // npm writes `git+https://…​.git`, GitHub writes `https://…`, and both must
@@ -69,6 +69,54 @@ describe('decideStarAttribution', () => {
   it('prefers the directory reason when both signals fire', () => {
     expect(decideStarAttribution({ npmDirectory: 'packages/vite', serversSharingRepo: 4 }).reason)
       .toBe('monorepo-subdirectory')
+  })
+})
+
+// Babel's packuments store the url as `…/babel/babel/tree/master/packages/<pkg>`
+// and declare no `directory`. Keyed on the full url, each package got its own
+// census entry, the shared count stayed 1, and every package was credited with
+// babel/babel's 44,078 stars.
+describe('subdirectory github urls', () => {
+  const babel = 'https://github.com/babel/babel/tree/master/packages/babel-plugin-syntax-object-rest-spread'
+
+  it('withholds stars from a /tree/<branch>/<path> url with no npm directory', () => {
+    expect(decideStarAttribution({ githubUrl: babel, npmDirectory: null, serversSharingRepo: 1 }))
+      .toEqual({ attribute: false, reason: 'monorepo-subdirectory' })
+  })
+
+  it('recognises the url form across case, trailing slash and fragments', () => {
+    expect(isRepoSubdirectoryUrl(babel)).toBe(true)
+    expect(isRepoSubdirectoryUrl('HTTPS://GitHub.com/Babel/Babel/tree/main/packages/x/')).toBe(true)
+    expect(isRepoSubdirectoryUrl('https://www.github.com/acme/mono/tree/main/src/mcp#readme')).toBe(true)
+  })
+
+  it('still credits a plain repo url', () => {
+    for (const url of ['https://github.com/acme/widget', 'https://github.com/acme/widget#readme', 'git+https://github.com/acme/widget.git']) {
+      expect(isRepoSubdirectoryUrl(url)).toBe(false)
+      expect(decideStarAttribution({ githubUrl: url, npmDirectory: null, serversSharingRepo: 1 }))
+        .toEqual({ attribute: true, reason: 'own-repo' })
+    }
+  })
+
+  // `/tree/<branch>` with nothing after it is the repo root, not a subdirectory.
+  it('treats a bare /tree/<branch> url as the repo root', () => {
+    expect(isRepoSubdirectoryUrl('https://github.com/acme/widget/tree/main')).toBe(false)
+    expect(isRepoSubdirectoryUrl('https://github.com/acme/widget/tree/main/')).toBe(false)
+  })
+
+  // n8n is its own repo with no directory and no second claimant: it must keep
+  // its stars exactly as before.
+  it('leaves an n8n-style own-repo row untouched', () => {
+    expect(decideStarAttribution({ githubUrl: 'https://github.com/n8n-io/n8n', npmDirectory: null, serversSharingRepo: 1 }))
+      .toEqual({ attribute: true, reason: 'own-repo' })
+  })
+
+  it('reduces a /tree/ url to the same census key as its repo', () => {
+    expect(repoKey(babel)).toBe('github.com/babel/babel')
+    expect(repoKey('git+https://github.com/Babel/babel.git')).toBe('github.com/babel/babel')
+    expect(repoKey('https://www.github.com/babel/babel#readme')).toBe('github.com/babel/babel')
+    expect(repoKey('https://github.com/n8n-io/n8n')).not.toBe(repoKey(babel))
+    expect(repoKey(null)).toBeNull()
   })
 })
 
