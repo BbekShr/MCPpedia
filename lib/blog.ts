@@ -25,6 +25,26 @@ export interface BlogMeta {
   readingTime: number // minutes
 }
 
+/** A chart a post can place with <Chart id="..." />. Lives in the post's frontmatter. */
+export interface BlogChart {
+  title: string
+  caption: string
+  /** A mayaCharts spec. */
+  spec: Record<string, unknown>
+}
+
+function readCharts(value: unknown): Record<string, BlogChart> {
+  const charts: Record<string, BlogChart> = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return charts
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    const c = raw as Partial<BlogChart> | null
+    if (c && typeof c.spec === 'object' && c.spec !== null) {
+      charts[id] = { title: String(c.title || ''), caption: String(c.caption || ''), spec: c.spec }
+    }
+  }
+  return charts
+}
+
 function estimateReadingTime(content: string): number {
   const words = content.trim().split(/\s+/).length
   return Math.max(1, Math.round(words / 238))
@@ -41,7 +61,7 @@ export function getAllBlogPosts(): BlogMeta[] {
 // Reads the post BODY off disk, so it is build-time only. Every segment that
 // calls it (/blog/[slug] and its opengraph-image) sets `dynamicParams = false`
 // and no `revalidate`, which pins them to prerender — see the note there.
-export function getBlogPost(slug: string): { meta: BlogMeta; content: string } | null {
+export function getBlogPost(slug: string): { meta: BlogMeta; content: string; charts: Record<string, BlogChart> } | null {
   // Prevent path traversal — only allow alphanumeric, hyphens, underscores
   if (!/^[a-zA-Z0-9_-]+$/.test(slug)) return null
 
@@ -69,6 +89,7 @@ export function getBlogPost(slug: string): { meta: BlogMeta; content: string } |
       readingTime: estimateReadingTime(content),
     },
     content,
+    charts: readCharts(data.charts),
   }
 }
 

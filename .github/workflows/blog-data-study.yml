@@ -1,0 +1,109 @@
+name: Blog Data Study
+
+on:
+  schedule:
+    - cron: '0 10 5 * *'  # 5th of each month, 10am UTC (after scores and the daily alert run)
+  workflow_dispatch:
+
+# Serialize every workflow that pushes to main so their push windows don't
+# overlap (same group as the other blog workflows).
+concurrency:
+  group: content-push-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - run: npm ci
+
+      # 1) Count. Head-only Supabase queries, no model call. Picks the next
+      #    study in rotation that has something new to say and writes its fact
+      #    sheet into the prompt. job_count is 0 when no study qualifies, and
+      #    the run ends green having published nothing.
+      - name: Prepare data study
+        id: prep
+        run: npx tsx bots/generate-blog.ts --study --prepare
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Install Claude Code CLI
+        if: steps.prep.outputs.job_count == '1'
+        run: npm install -g @anthropic-ai/claude-code
+
+      # 2) Write. Same CLI call as the other blog workflows.
+      - name: Write the study with Claude
+        if: steps.prep.outputs.job_count == '1'
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p --allowedTools Write --model "${{ steps.prep.outputs.model_0 }}" --output-format json \
+            < blog-work/prompt-0.txt > "${RUNNER_TEMP}/claude-result-0.json" 2>&1 || true
+          node -e "
+            const fs = require('fs');
+            const raw = fs.readFileSync(process.env.RUNNER_TEMP + '/claude-result-0.json', 'utf8');
+            let j;
+            try { j = JSON.parse(raw.slice(raw.indexOf('{'))); }
+            catch { console.log(raw.slice(0, 2000)); process.exit(1); }
+            console.log(JSON.stringify({ is_error: j.is_error, api_error_status: j.api_error_status, num_turns: j.num_turns, cost_usd: j.total_cost_usd }, null, 2));
+            if (j.is_error) { console.log('Claude failed: ' + String(j.result).slice(0, 500)); process.exit(1); }
+          "
+
+      # 3) Check and assemble. --finalize runs the fact-check gate
+      #    (bots/lib/fact-check.ts): a draft that states any number missing from
+      #    the fact sheet is dropped. There is NO template fallback here, on
+      #    purpose. A study with nothing verified to say is not worth a post, so
+      #    a failed draft fails the run and nothing is committed.
+      - name: Fact-check and finalize
+        id: finalize
+        if: steps.prep.outputs.job_count == '1'
+        run: npx tsx bots/generate-blog.ts --study --finalize
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Fail when no study was published
+        if: steps.prep.outputs.job_count == '1' && steps.finalize.outputs.written != '1'
+        run: |
+          echo "::error title=Data study not published::The draft was missing or failed the fact check. See the finalize step for the numbers it rejected."
+          exit 1
+
+      - name: Commit and push the study
+        if: steps.prep.outputs.job_count == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "mcppedia-bot"
+          git config user.email "bot@mcppedia.org"
+          # Request-time routes read data/blog-index.json, not content/, so the
+          # index is regenerated in the same commit.
+          node scripts/generate-content-index.mjs
+          git add content/blog/ data/blog-index.json
+          git diff --cached --quiet && echo "No study to publish" && exit 0
+          git commit -m "blog: data study [bot]"
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              echo "Pushed on attempt $attempt"
+              # Pushes made with GITHUB_TOKEN never fire `push` workflows, so the
+              # deploy is dispatched explicitly.
+              gh workflow run deploy-cloudflare.yml --ref main
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt) — rebasing onto origin/main"
+            git pull --rebase --autostash origin main || true
+          done
+          echo "Push still failing after 5 attempts"
+          exit 1

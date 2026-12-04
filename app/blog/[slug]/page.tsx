@@ -11,6 +11,7 @@ import NewsletterSignup from '@/components/NewsletterSignup'
 import ShareButtons from '@/components/blog/ShareButtons'
 import TableOfContents from '@/components/blog/TableOfContents'
 import { blogComponents } from '@/components/blog'
+import Chart from '@/components/blog/Chart'
 import { Icon } from '@/components/ui/icons'
 
 const categoryLabels: Record<BlogCategory, string> = {
@@ -193,7 +194,7 @@ export default async function BlogPostPage({
           prose-hr:border-border prose-hr:my-12
           prose-img:rounded-xl prose-img:border prose-img:border-border prose-img:shadow-sm
         ">
-          <MDXRemote source={post.content} components={blogComponents} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
+          <MDXRemote source={post.content} components={{ ...blogComponents, Chart: (props: { id?: unknown }) => <Chart id={props.id} charts={post.charts} /> }} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
         </div>
 
         {/* Share CTA */}

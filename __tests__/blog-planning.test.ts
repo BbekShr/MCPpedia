@@ -8,6 +8,7 @@ const ARTICLE_TYPES: ArticleType[] = [
   'trending',
   'category-deep-dive',
   'seo-guide',
+  'data-study',
 ]
 
 describe('modelForType', () => {

@@ -11,6 +11,7 @@ export type ArticleType =
   | 'trending'
   | 'category-deep-dive'
   | 'seo-guide'
+  | 'data-study'
 
 // The scheduled run produces at most one article per week (Tuesday) — see
 // generate-blog.yml. This is the single place that cap lives; planArticles

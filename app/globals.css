@@ -425,3 +425,19 @@ a, button, input, select, textarea {
     animation: none !important;
   }
 }
+
+/* Blog charts (mayaCharts). Tokens must be set on the element itself. */
+.blog-chart maya-chart {
+  display: block;
+  height: 320px;
+  color-scheme: light;
+  --maya-bg: transparent;
+  --maya-fg: var(--text);
+  --maya-fg-muted: var(--text-muted);
+  --maya-grid: var(--border-muted);
+  --maya-accent: var(--accent);
+  --maya-font: inherit;
+}
+[data-theme="dark"] .blog-chart maya-chart {
+  color-scheme: dark;
+}
