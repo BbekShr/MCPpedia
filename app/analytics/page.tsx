@@ -5,6 +5,8 @@ import { CATEGORY_LABELS, HEALTH_STATUSES, CLIENT_LABELS } from '@/lib/constants
 import type { Category, CompatibleClient } from '@/lib/constants'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import MayaChart from '@/components/charts/MayaChart'
+import type { ChartSpec } from 'mayacharts'
 
 export const revalidate = 86400 // 24 hours
 
@@ -103,54 +105,6 @@ function pct(n: number, total: number) {
   return total === 0 ? 0 : Math.round((n / total) * 100)
 }
 
-function compactNum(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 10_000) return `${(n / 1_000).toFixed(0)}K`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
-  return n.toString()
-}
-
-// Generate "nice" Y-axis tick values for a range, e.g. [0, 250, 500, 750, 1000].
-function niceTicks(max: number, target = 4): number[] {
-  if (max <= 0) return [0, 1]
-  const rough = max / target
-  const mag = Math.pow(10, Math.floor(Math.log10(rough)))
-  const norm = rough / mag
-  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag
-  const top = Math.ceil(max / step) * step
-  const ticks: number[] = []
-  for (let v = 0; v <= top + step / 2; v += step) ticks.push(v)
-  return ticks
-}
-
-// Bar with optional percent label. Used in the long category list.
-function HBar({ label, count, max, total, color = 'var(--accent)' }: {
-  label: string
-  count: number
-  max: number
-  total?: number
-  color?: string
-}) {
-  const width = max === 0 ? 0 : Math.max(2, Math.round((count / max) * 100))
-  const percent = total ? Math.round((count / total) * 100) : null
-  return (
-    <div className="flex items-center gap-3 text-sm">
-      <span className="w-28 shrink-0 text-text-muted truncate">{label}</span>
-      <div className="flex-1 h-5 bg-bg-secondary rounded overflow-hidden relative">
-        <div
-          className="h-full rounded transition-[width] duration-500"
-          style={{ width: `${width}%`, background: color }}
-        />
-      </div>
-      <span className="w-20 text-right text-text-muted tabular-nums text-xs">
-        <span className="text-text-primary font-medium">{count.toLocaleString()}</span>
-        {percent !== null && <span className="ml-1 opacity-60">{percent}%</span>}
-      </span>
-    </div>
-  )
-}
-
 function StatBox({ label, value, sub, delta, prevValue }: {
   label: string
   value: string | number
@@ -181,389 +135,20 @@ function StatBox({ label, value, sub, delta, prevValue }: {
   )
 }
 
-// Area-filled SVG sparkline with start/end markers.
-let sparkUid = 0
-function Sparkline({ data, color = 'var(--accent)', height = 44 }: {
-  data: number[]
-  color?: string
-  height?: number
-}) {
-  if (data.length < 2) return null
-  const w = 200
-  const h = height
-  const pad = 3
-  const min = Math.min(...data)
-  const max = Math.max(...data)
-  const range = max - min || 1
-  const pts = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * w
-    const y = h - pad - ((v - min) / range) * (h - pad * 2)
-    return [x, y] as const
-  })
-  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  const areaPath = `${linePath} L${w},${h} L0,${h} Z`
-  const last = pts[pts.length - 1]
-  const gradId = `spark-grad-${++sparkUid}`
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full overflow-visible" preserveAspectRatio="none" style={{ height }}>
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={areaPath} fill={`url(#${gradId})`} />
-      <path
-        d={linePath}
-        stroke={color}
-        strokeWidth="1.75"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={last[0]} cy={last[1]} r="2.75" fill={color} />
-      <circle cx={last[0]} cy={last[1]} r="5" fill={color} opacity="0.18" />
-    </svg>
-  )
-}
-
-function TrendCard({ label, data, color, format = (n) => n.toLocaleString() }: {
-  label: string
-  data: number[]
-  color: string
-  format?: (n: number) => string
-}) {
-  if (data.length === 0) {
-    return (
-      <div className="border border-border rounded-lg p-4">
-        <p className="text-xs text-text-muted mb-2">{label}</p>
-        <p className="text-sm text-text-muted">No data</p>
-      </div>
-    )
+// A one-level sunburst draws as a donut with the total in the middle.
+function donut(title: string, entries: Array<{ label: string; value: number; color: string }>, subtitle?: string): ChartSpec {
+  return {
+    type: 'sunburst',
+    path: ['label'],
+    y: 'value',
+    title,
+    subtitle,
+    colors: Object.fromEntries(entries.map(e => [e.label, e.color])),
+    data: entries.filter(e => e.value > 0),
   }
-  const last = data[data.length - 1]
-  const first = data[0]
-  const change = first === 0 ? 0 : ((last - first) / first) * 100
-  const showChange = data.length >= 2 && Math.abs(change) >= 0.05
-  return (
-    <div className="border border-border rounded-lg p-4 bg-bg">
-      <div className="flex items-baseline justify-between mb-1">
-        <p className="text-xs text-text-muted">{label}</p>
-        {showChange && (
-          <p className={`text-[11px] font-medium ${change > 0 ? 'text-green' : 'text-red'}`}>
-            {change > 0 ? '+' : ''}{change.toFixed(1)}%
-          </p>
-        )}
-      </div>
-      <p className="text-lg font-semibold text-text-primary tabular-nums mb-2">{format(last)}</p>
-      <Sparkline data={data} color={color} />
-    </div>
-  )
 }
 
-// Vertical histogram with Y-axis grid + value labels above bars.
-function Histogram({ buckets }: { buckets: { label: string; count: number }[] }) {
-  const w = 560
-  const h = 220
-  const padL = 36
-  const padR = 12
-  const padT = 14
-  const padB = 28
-  const innerW = w - padL - padR
-  const innerH = h - padT - padB
-  const max = Math.max(...buckets.map(b => b.count), 1)
-  const ticks = niceTicks(max, 4)
-  const tickMax = ticks[ticks.length - 1]
-  const cellW = innerW / buckets.length
-  const barW = cellW * 0.74
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Score distribution histogram">
-      {ticks.map((t, i) => {
-        const y = padT + innerH - (t / tickMax) * innerH
-        return (
-          <g key={i}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={w - padR}
-              y2={y}
-              stroke="var(--border)"
-              strokeDasharray={i === 0 ? undefined : '2 4'}
-              opacity={i === 0 ? 0.7 : 0.45}
-            />
-            <text x={padL - 6} y={y + 3.5} fontSize="10" fill="var(--text-muted)" textAnchor="end">
-              {compactNum(t)}
-            </text>
-          </g>
-        )
-      })}
-      {buckets.map((b, i) => {
-        const x = padL + i * cellW + (cellW - barW) / 2
-        const bh = (b.count / tickMax) * innerH
-        const y = padT + innerH - bh
-        return (
-          <g key={i}>
-            <rect x={x} y={y} width={barW} height={bh} fill="var(--accent)" rx="3" />
-            {b.count > 0 && (
-              <text
-                x={x + barW / 2}
-                y={Math.max(padT + 10, y - 4)}
-                fontSize="10"
-                fill="var(--text)"
-                textAnchor="middle"
-                fontWeight="500"
-              >
-                {b.count.toLocaleString()}
-              </text>
-            )}
-            <text
-              x={x + barW / 2}
-              y={h - 10}
-              fontSize="10"
-              fill="var(--text-muted)"
-              textAnchor="middle"
-            >
-              {b.label}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-// Daily bar chart for short time series (e.g. last 28 days). Y-axis grid,
-// weekly date labels, peak highlight, native SVG tooltips.
-function DailyBarChart({ days }: { days: Array<[string, number]> }) {
-  const w = 720
-  const h = 220
-  const padL = 40
-  const padR = 12
-  const padT = 14
-  const padB = 28
-  const innerW = w - padL - padR
-  const innerH = h - padT - padB
-  const max = Math.max(...days.map(d => d[1]), 1)
-  const peakIdx = days.findIndex(d => d[1] === max)
-  const ticks = niceTicks(max, 4)
-  const tickMax = ticks[ticks.length - 1]
-  const cellW = innerW / days.length
-  const barW = Math.max(2, cellW * 0.72)
-  // ~6 evenly-spaced labels, always include first + last
-  const labelStep = Math.max(1, Math.floor(days.length / 5))
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Daily API calls">
-      {ticks.map((t, i) => {
-        const y = padT + innerH - (t / tickMax) * innerH
-        return (
-          <g key={i}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={w - padR}
-              y2={y}
-              stroke="var(--border)"
-              strokeDasharray={i === 0 ? undefined : '2 4'}
-              opacity={i === 0 ? 0.7 : 0.45}
-            />
-            <text x={padL - 6} y={y + 3.5} fontSize="10" fill="var(--text-muted)" textAnchor="end">
-              {compactNum(t)}
-            </text>
-          </g>
-        )
-      })}
-      {days.map(([date, count], i) => {
-        const cx = padL + i * cellW + cellW / 2
-        const x = cx - barW / 2
-        const bh = (count / tickMax) * innerH
-        const y = padT + innerH - bh
-        const isPeak = i === peakIdx
-        const isLast = i === days.length - 1
-        const isFirst = i === 0
-        const farEnoughFromEnd = days.length - 1 - i >= Math.floor(labelStep / 2)
-        const farEnoughFromStart = i >= Math.floor(labelStep / 2)
-        const showLabel = isFirst || isLast || (i % labelStep === 0 && farEnoughFromStart && farEnoughFromEnd)
-        return (
-          <g key={date}>
-            <rect
-              x={x}
-              y={y}
-              width={barW}
-              height={Math.max(0, bh)}
-              fill={isPeak ? 'var(--accent-hover)' : 'var(--accent)'}
-              opacity={isPeak ? 1 : 0.88}
-              rx="1.5"
-            >
-              <title>{date}: {count.toLocaleString()}</title>
-            </rect>
-            {showLabel && (
-              <text
-                x={cx}
-                y={h - 10}
-                fontSize="10"
-                fill="var(--text-muted)"
-                textAnchor="middle"
-              >
-                {date.slice(5)}
-              </text>
-            )}
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-// Monthly bar chart with Y-axis grid + tilted month labels.
-function MonthlyBarChart({ months }: { months: { label: string; count: number }[] }) {
-  const w = 600
-  const h = 220
-  const padL = 38
-  const padR = 12
-  const padT = 14
-  const padB = 38
-  const innerW = w - padL - padR
-  const innerH = h - padT - padB
-  const max = Math.max(...months.map(m => m.count), 1)
-  const ticks = niceTicks(max, 4)
-  const tickMax = ticks[ticks.length - 1]
-  const cellW = innerW / months.length
-  const barW = cellW * 0.6
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Monthly server additions">
-      {ticks.map((t, i) => {
-        const y = padT + innerH - (t / tickMax) * innerH
-        return (
-          <g key={i}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={w - padR}
-              y2={y}
-              stroke="var(--border)"
-              strokeDasharray={i === 0 ? undefined : '2 4'}
-              opacity={i === 0 ? 0.7 : 0.45}
-            />
-            <text x={padL - 6} y={y + 3.5} fontSize="10" fill="var(--text-muted)" textAnchor="end">
-              {compactNum(t)}
-            </text>
-          </g>
-        )
-      })}
-      {months.map((m, i) => {
-        const cx = padL + i * cellW + cellW / 2
-        const x = cx - barW / 2
-        const bh = (m.count / tickMax) * innerH
-        const y = padT + innerH - bh
-        return (
-          <g key={i}>
-            <rect x={x} y={y} width={barW} height={bh} fill="var(--accent)" rx="2" />
-            {m.count > 0 && bh > 8 && (
-              <text x={cx} y={Math.max(padT + 10, y - 4)} fontSize="9" fill="var(--text)" textAnchor="middle" fontWeight="500">
-                {compactNum(m.count)}
-              </text>
-            )}
-            <text
-              x={cx}
-              y={h - padB + 14}
-              fontSize="10"
-              fill="var(--text-muted)"
-              textAnchor="end"
-              transform={`rotate(-35 ${cx} ${h - padB + 14})`}
-            >
-              {m.label}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-// Donut with center total + legend below.
-function Donut({ entries, size = 150, thickness = 22, centerLabel = 'total' }: {
-  entries: Array<{ label: string; value: number; color: string }>
-  size?: number
-  thickness?: number
-  centerLabel?: string
-}) {
-  const total = entries.reduce((s, e) => s + e.value, 0)
-  const r = (size - thickness) / 2
-  const cx = size / 2
-  const cy = size / 2
-  const c = 2 * Math.PI * r
-  let offset = 0
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img">
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--bg-secondary)" strokeWidth={thickness} />
-      {total > 0 && entries.map((e, i) => {
-        const len = (e.value / total) * c
-        if (len <= 0) return null
-        const seg = (
-          <circle
-            key={i}
-            cx={cx}
-            cy={cy}
-            r={r}
-            fill="none"
-            stroke={e.color}
-            strokeWidth={thickness}
-            strokeDasharray={`${len} ${c - len}`}
-            strokeDashoffset={-offset}
-            transform={`rotate(-90 ${cx} ${cy})`}
-            strokeLinecap="butt"
-          />
-        )
-        offset += len
-        return seg
-      })}
-      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="18" fontWeight="600" fill="var(--text)">
-        {compactNum(total)}
-      </text>
-      <text x={cx} y={cy + 14} textAnchor="middle" fontSize="10" fill="var(--text-muted)">
-        {centerLabel}
-      </text>
-    </svg>
-  )
-}
-
-function DonutCard({ title, entries, footnote, centerLabel }: {
-  title: string
-  entries: Array<{ label: string; value: number; color: string }>
-  footnote?: React.ReactNode
-  centerLabel?: string
-}) {
-  const total = entries.reduce((s, e) => s + e.value, 0) || 1
-  const sorted = [...entries].sort((a, b) => b.value - a.value)
-  return (
-    <section className="border border-border rounded-lg p-5 bg-bg">
-      <h2 className="text-sm font-semibold text-text-primary mb-4">{title}</h2>
-      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-        <div className="shrink-0">
-          <Donut entries={entries} centerLabel={centerLabel} />
-        </div>
-        <ul className="flex-1 space-y-1.5 w-full">
-          {sorted.map(e => (
-            <li key={e.label} className="flex items-center gap-2 text-sm">
-              <span
-                className="w-2.5 h-2.5 rounded-sm shrink-0"
-                style={{ background: e.color }}
-                aria-hidden
-              />
-              <span className="text-text-muted truncate flex-1">{e.label}</span>
-              <span className="text-text-primary tabular-nums font-medium">{e.value.toLocaleString()}</span>
-              <span className="text-text-muted tabular-nums text-xs w-9 text-right">
-                {Math.round((e.value / total) * 100)}%
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {footnote && <p className="text-xs text-text-muted mt-4">{footnote}</p>}
-    </section>
-  )
-}
+const card = 'border border-border rounded-lg p-5 bg-bg'
 
 export default async function AnalyticsPage() {
   // Use the service-role client, NOT the anon `createPublicClient()`: the
@@ -734,7 +319,6 @@ export default async function AnalyticsPage() {
 
   // Categories
   const catEntries = Object.entries(asCounts(latestSnapshot.categories)).sort((a, b) => b[1] - a[1])
-  const maxCat = Math.max(...catEntries.map(e => e[1]), 1)
 
   // Health status
   const healthCounts = asCounts(latestSnapshot.health_status)
@@ -782,7 +366,6 @@ export default async function AnalyticsPage() {
 
   // Compatible clients
   const clientEntries = Object.entries(asCounts(latestSnapshot.compatible_clients)).sort((a, b) => b[1] - a[1])
-  const maxClient = Math.max(...clientEntries.map(e => e[1]), 1)
 
   // Token efficiency grades
   const gradeCounts = { A: 0, B: 0, C: 0, D: 0, F: 0, unknown: 0, ...asCounts(latestSnapshot.token_efficiency_grades) }
@@ -884,12 +467,23 @@ export default async function AnalyticsPage() {
       {historyRows.length >= 7 && (
         <section className="mb-10">
           <h2 className="text-lg font-semibold text-text-primary mb-4">Trends ({historyRows.length} days)</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <TrendCard label="Total Servers" data={historyRows.map(h => h.total_servers)} color="var(--accent)" />
-            <TrendCard label="Avg Score" data={historyRows.map(h => h.avg_score_total)} color="var(--green)" />
-            <TrendCard label="GitHub Stars" data={historyRows.map(h => h.total_github_stars)} color="var(--yellow)" format={compactNum} />
-            <TrendCard label="Open CVEs" data={historyRows.map(h => h.open_cves)} color="var(--red)" />
-          </div>
+          <MayaChart
+            height={150}
+            spec={{
+              type: 'kpi',
+              x: 'snapshot_date',
+              y: ['total_servers', 'avg_score_total', 'total_github_stars', 'open_cves'],
+              titles: { total_servers: 'Total Servers', avg_score_total: 'Avg Score', total_github_stars: 'GitHub Stars', open_cves: 'Open CVEs' },
+              format: { total_github_stars: 'compact', snapshot_date: 'date' },
+              data: historyRows.map(h => ({
+                snapshot_date: h.snapshot_date,
+                total_servers: h.total_servers,
+                avg_score_total: h.avg_score_total,
+                total_github_stars: h.total_github_stars,
+                open_cves: h.open_cves,
+              })),
+            }}
+          />
         </section>
       )}
 
@@ -920,86 +514,100 @@ export default async function AnalyticsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
         {/* Score distribution */}
-        <section className="border border-border rounded-lg p-5 bg-bg">
-          <h2 className="text-sm font-semibold text-text-primary mb-1">Score Distribution</h2>
-          <p className="text-xs text-text-muted mb-3">Servers per 10-point bucket</p>
-          <Histogram buckets={scoreBuckets} />
+        <section className={card}>
+          <MayaChart
+            spec={{
+              type: 'bar',
+              x: 'label',
+              y: 'count',
+              labels: true,
+              title: 'Score Distribution',
+              subtitle: 'Servers per 10-point bucket',
+              titles: { label: 'Score', count: 'Servers' },
+              data: scoreBuckets,
+            }}
+          />
         </section>
 
         {/* Growth over time */}
-        <section className="border border-border rounded-lg p-5 bg-bg">
-          <h2 className="text-sm font-semibold text-text-primary mb-1">Servers Added (Last 12 Months)</h2>
-          <p className="text-xs text-text-muted mb-3">New servers indexed by month</p>
+        <section className={card}>
           {months
-            ? <MonthlyBarChart months={months} />
+            ? (
+              <MayaChart
+                spec={{
+                  type: 'bar',
+                  x: 'label',
+                  y: 'count',
+                  labels: true,
+                  format: 'compact',
+                  title: 'Servers Added (Last 12 Months)',
+                  subtitle: 'New servers indexed by month',
+                  titles: { label: 'Month', count: 'Servers' },
+                  data: months,
+                }}
+              />
+            )
             : <p className="text-sm text-text-muted py-8 text-center">Monthly breakdown temporarily unavailable.</p>}
         </section>
       </div>
 
       {/* Categories — full-width with 2-col layout to halve scroll length */}
-      <section className="mb-10 border border-border rounded-lg p-5 bg-bg">
-        <h2 className="text-sm font-semibold text-text-primary mb-1">By Category</h2>
-        <p className="text-xs text-text-muted mb-4">{catEntries.length} categories · servers can belong to multiple</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5">
-          {catEntries.map(([cat, count]) => (
-            <HBar
-              key={cat}
-              label={CATEGORY_LABELS[cat as Category] || cat}
-              count={count}
-              max={maxCat}
-              total={total}
-            />
-          ))}
-        </div>
+      <section className={`mb-10 ${card}`}>
+        <MayaChart
+          height={catEntries.length * 26 + 70}
+          spec={{
+            type: 'bar',
+            horizontal: true,
+            x: 'category',
+            y: 'servers',
+            labels: true,
+            title: 'By Category',
+            subtitle: `${catEntries.length} categories · servers can belong to multiple`,
+            data: catEntries.map(([cat, servers]) => ({ category: CATEGORY_LABELS[cat as Category] || cat, servers })),
+          }}
+        />
       </section>
 
       {/* Compositional breakdowns — donut + legend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-        <DonutCard
-          title="Health Status"
-          entries={healthEntries}
-          centerLabel="servers"
-          footnote="Active = commit in last 30 days. Stale = no commit in 90+ days."
-        />
-        <DonutCard
-          title="Transport Protocols"
-          entries={transportEntries}
-          centerLabel="declared"
-          footnote="Servers may declare more than one transport."
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-        <DonutCard
-          title="Token Efficiency Grades"
-          entries={gradeEntries}
-          centerLabel="servers"
-          footnote={
-            <>
-              Grade A = under 500 tokens per call.{' '}
-              <Link href="/methodology" className="text-accent hover:text-accent-hover">See methodology</Link>
-            </>
-          }
-        />
-        <section className="border border-border rounded-lg p-5 bg-bg">
-          <h2 className="text-sm font-semibold text-text-primary mb-4">Client Compatibility</h2>
-          <div className="space-y-2">
-            {clientEntries.map(([c, count]) => (
-              <HBar
-                key={c}
-                label={CLIENT_LABELS[c as CompatibleClient] || c}
-                count={count}
-                max={maxClient}
-                total={total}
-              />
-            ))}
-          </div>
+        <section className={card}>
+          <MayaChart height={300} spec={donut('Health Status', healthEntries, 'Active = commit in last 30 days. Stale = no commit in 90+ days.')} />
+        </section>
+        <section className={card}>
+          <MayaChart height={300} spec={donut('Transport Protocols', transportEntries, 'Servers may declare more than one transport.')} />
         </section>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-        <DonutCard title="Author Type" entries={authorEntries} centerLabel="servers" />
-        <DonutCard title="API Pricing" entries={pricingEntries} centerLabel="servers" />
+        <section className={card}>
+          <MayaChart height={300} spec={donut('Token Efficiency Grades', gradeEntries, 'Grade A = under 500 tokens per call.')} />
+          <p className="text-xs text-text-muted mt-2">
+            <Link href="/methodology" className="text-accent hover:text-accent-hover">See methodology</Link>
+          </p>
+        </section>
+        <section className={card}>
+          <MayaChart
+            height={300}
+            spec={{
+              type: 'bar',
+              horizontal: true,
+              x: 'client',
+              y: 'servers',
+              labels: true,
+              title: 'Client Compatibility',
+              data: clientEntries.map(([c, servers]) => ({ client: CLIENT_LABELS[c as CompatibleClient] || c, servers })),
+            }}
+          />
+        </section>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
+        <section className={card}>
+          <MayaChart height={300} spec={donut('Author Type', authorEntries)} />
+        </section>
+        <section className={card}>
+          <MayaChart height={300} spec={donut('API Pricing', pricingEntries)} />
+        </section>
       </div>
 
       {/* MCP Server API Usage */}
@@ -1018,7 +626,11 @@ export default async function AnalyticsPage() {
             const topActions = Object.entries(actionTotals).sort((a, b) => b[1] - a[1])
             const dailyTotals: Record<string, number> = {}
             for (const r of mcpUsage) dailyTotals[r.usage_date] = (dailyTotals[r.usage_date] || 0) + r.count
-            const days = Object.entries(dailyTotals).sort((a, b) => a[0].localeCompare(b[0]))
+            // The table holds a stray row dated 2099-01-01. A future date cannot
+            // be real usage, and on a time axis it squashes every real day.
+            const days = Object.entries(dailyTotals)
+              .filter(([date]) => date <= todayStr)
+              .sort((a, b) => a[0].localeCompare(b[0]))
             return (
               <>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
@@ -1058,7 +670,16 @@ export default async function AnalyticsPage() {
                           </div>
                         </div>
                       </div>
-                      <DailyBarChart days={days} />
+                      <MayaChart
+                        spec={{
+                          type: 'bar',
+                          x: 'date',
+                          y: 'calls',
+                          format: { calls: 'compact' },
+                          annotate: ['max'],
+                          data: days.map(([date, calls]) => ({ date, calls })),
+                        }}
+                      />
                     </div>
                   )
                 })()}
