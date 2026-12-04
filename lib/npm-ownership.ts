@@ -64,6 +64,34 @@ export function npmPackageBelongsToRepo(
   )
 }
 
+/** PEP 503: case-insensitive, and runs of `-`, `_` and `.` are one separator. */
+export function normalizePipName(name: string): string {
+  return name.toLowerCase().replace(/[-_.]+/g, '-')
+}
+
+/**
+ * The PyPI counterpart. `pip_package` is scraped off the same README install
+ * lines, so it carries the same mis-scrapes (several unrelated rows claim
+ * `mcp-server-git`). PyPI has no scopes, so the only name-level evidence is the
+ * repo name itself: equal after PEP 503 normalization, or the hyphenated-prefix
+ * rule above. A package published from a monorepo under a different name is
+ * therefore NOT corroborated — unverifiable here, and callers treat it as such.
+ */
+export function pipPackageBelongsToRepo(
+  pipPackage: string | null | undefined,
+  githubUrl: string | null | undefined,
+): boolean {
+  const parsed = parseRepo(githubUrl)
+  if (!pipPackage || !parsed) return false
+  const pkg = normalizePipName(pipPackage)
+  const repo = normalizePipName(parsed.repo)
+  if (pkg === repo) return true
+  const [shorter, longer] = pkg.length <= repo.length ? [pkg, repo] : [repo, pkg]
+  return (
+    shorter.length >= MIN_PREFIX_LENGTH && shorter.includes('-') && longer.startsWith(shorter)
+  )
+}
+
 /**
  * Is this an MCP package at all? Ownership alone lets through libraries that
  * legitimately live in the repo a row points at (`color-space`, `n8n`,

@@ -181,7 +181,7 @@ components/       React components
 lib/              Domain logic: scoring engine, validators, Supabase clients, MCP tools
 content/          Blog posts and guides
 data/             Generated data (comparison pairs and so on)
-cli/              CLI for installing servers into a client config
+cli/              `mcppedia` CLI (own npm package): audit a client config, install servers
 scripts/          One-off maintenance scripts
 supabase/         Database migrations
 docs/             Hosting and operations notes

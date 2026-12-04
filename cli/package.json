@@ -1,0 +1,39 @@
+{
+  "name": "mcppedia",
+  "version": "0.1.0",
+  "description": "Audit the MCP servers in your client config against MCPpedia: scores, open security advisories and health.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "audit",
+    "claude",
+    "cursor"
+  ],
+  "homepage": "https://mcppedia.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BbekShr/MCPpedia.git",
+    "directory": "cli"
+  },
+  "license": "AGPL-3.0",
+  "type": "module",
+  "bin": {
+    "mcppedia": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}
