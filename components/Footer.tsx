@@ -48,6 +48,7 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
       { label: 'Changelog', href: `${GITHUB_URL}/releases`, external: true },
       { label: 'Contribute on GitHub', href: GITHUB_URL, external: true },
       { label: 'Support MCPpedia', href: SUPPORT_URL, external: true },
+      { label: 'Sponsor MCPpedia', href: '/sponsor' },
     ],
   },
 ]

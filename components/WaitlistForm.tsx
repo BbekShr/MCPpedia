@@ -2,7 +2,21 @@
 
 import { useState } from 'react'
 
-export default function WaitlistForm({ product }: { product: 'watch' }) {
+interface WaitlistFormProps {
+  product: 'watch' | 'sponsor'
+  noteLabel?: string
+  buttonLabel?: string
+  successTitle?: string
+  successBody?: string
+}
+
+export default function WaitlistForm({
+  product,
+  noteLabel = 'Which servers do you run, and for how many people?',
+  buttonLabel = 'Join the waitlist',
+  successTitle = "You're on the list.",
+  successBody = "We'll email you once, when early access opens. This does not subscribe you to the newsletter.",
+}: WaitlistFormProps) {
   const [email, setEmail] = useState('')
   const [note, setNote] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
@@ -25,10 +39,8 @@ export default function WaitlistForm({ product }: { product: 'watch' }) {
   if (status === 'success') {
     return (
       <div className="rounded-lg border border-green/20 bg-green/5 p-5">
-        <p className="text-sm font-medium text-green">&#10003; You&apos;re on the list.</p>
-        <p className="text-xs text-text-muted mt-1">
-          We&apos;ll email you once, when early access opens. This does not subscribe you to the newsletter.
-        </p>
+        <p className="text-sm font-medium text-green">&#10003; {successTitle}</p>
+        <p className="text-xs text-text-muted mt-1">{successBody}</p>
       </div>
     )
   }
@@ -55,7 +67,7 @@ export default function WaitlistForm({ product }: { product: 'watch' }) {
       </div>
       <div>
         <label htmlFor="waitlist-note" className="block text-sm font-medium text-text-primary mb-1">
-          Which servers do you run, and for how many people? <span className="text-text-muted font-normal">(optional)</span>
+          {noteLabel} <span className="text-text-muted font-normal">(optional)</span>
         </label>
         <textarea
           id="waitlist-note"
@@ -71,7 +83,7 @@ export default function WaitlistForm({ product }: { product: 'watch' }) {
         disabled={status === 'loading'}
         className="px-4 py-2 text-sm rounded-md bg-accent text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-60"
       >
-        {status === 'loading' ? 'Joining…' : 'Join the waitlist'}
+        {status === 'loading' ? 'Sending…' : buttonLabel}
       </button>
       {status === 'error' && <p className="text-xs text-red">Something went wrong. Please try again.</p>}
     </form>

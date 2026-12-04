@@ -61,7 +61,7 @@ export default function WatchPage() {
         </p>
         <p className="text-text-muted">
           The catalog, scores, API and <Link href="/mcp" className="text-accent hover:underline">MCP server</Link> stay
-          free, and no listing or score can be bought. Watch is how MCPpedia would pay for itself.
+          free, and no score can be bought. Watch is one of the ways MCPpedia would pay for itself.
         </p>
       </section>
 

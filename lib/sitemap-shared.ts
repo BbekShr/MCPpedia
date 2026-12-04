@@ -92,6 +92,7 @@ export function buildStaticEntries(): SitemapEntry[] {
     { url: `${SITE_URL}/mcp` },
     { url: `${SITE_URL}/faq` },
     { url: `${SITE_URL}/watch` },
+    { url: `${SITE_URL}/sponsor` },
   ]
 
   const categoryEntries: SitemapEntry[] = CATEGORIES.map(c => ({

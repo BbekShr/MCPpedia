@@ -5,7 +5,7 @@ import { rateLimitIp, getClientIp } from '@/lib/rate-limit'
 
 const schema = z.object({
   email: z.email().max(320),
-  product: z.enum(['watch']),
+  product: z.enum(['watch', 'sponsor']),
   note: z.string().trim().max(500).optional(),
 })
 
