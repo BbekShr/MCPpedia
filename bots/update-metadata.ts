@@ -7,7 +7,7 @@ import { config } from 'dotenv'
 import {
   decideStarAttribution,
   fetchNpmRepositoryDirectory,
-  normalizeRepoUrl,
+  repoKey,
 } from './lib/star-attribution'
 config({ path: '.env.local' })
 
@@ -113,7 +113,10 @@ async function main() {
   const serversPerRepo = new Map<string, number>()
   for (const s of servers) {
     if (s.is_archived) continue
-    const key = normalizeRepoUrl(s.github_url)
+    // owner/repo, not the full url: a `/tree/<branch>/<path>` url names the same
+    // repo as the bare one, and keying on the full url gave each monorepo
+    // package its own entry and a count of 1.
+    const key = repoKey(s.github_url)
     if (key) serversPerRepo.set(key, (serversPerRepo.get(key) || 0) + 1)
   }
   const sharedRepos = [...serversPerRepo.values()].filter(n => n > 1).length
@@ -183,7 +186,8 @@ async function main() {
       : null
     const attribution = decideStarAttribution({
       npmDirectory,
-      serversSharingRepo: serversPerRepo.get(normalizeRepoUrl(server.github_url) || '') ?? 1,
+      githubUrl: server.github_url,
+      serversSharingRepo: serversPerRepo.get(repoKey(server.github_url) || '') ?? 1,
     })
     if (!attribution.attribute && repo.stargazers_count > 0) {
       starsWithheld++

@@ -21,6 +21,9 @@
  *  1. npm's `repository.directory` — the canonical declaration that a package
  *     lives in a subdirectory of a larger repo. Catches vite, context7,
  *     eslint-plugin-react-hooks, dsh-mcp-client.
+ *     The same declaration can live in the url itself instead: Babel's
+ *     packuments store `https://github.com/babel/babel/tree/master/packages/<pkg>`
+ *     with no `directory`, so a `/tree/<branch>/<path>` github_url counts too.
  *  2. More than one catalog server resolving to the same repo — whoever owns
  *     those stars, they cannot belong to several servers at once. Catches the
  *     monorepos that never declared a directory (babel/babel,
@@ -54,7 +57,33 @@ export function normalizeRepoUrl(url: string | null | undefined): string | null 
   return cleaned || null
 }
 
+/**
+ * Reduce a repository URL to `host/owner/repo`, dropping any `/tree/…` subpath,
+ * `#fragment` or `?query`. This is the key for "is this the same repository?":
+ * the shared-repo census must count a `/tree/main/packages/x` url against its
+ * repo, or every package of a monorepo gets its own key and a count of 1.
+ */
+export function repoKey(url: string | null | undefined): string | null {
+  const normalized = normalizeRepoUrl(url?.replace(/[#?].*$/, ''))
+  if (!normalized) return null
+  const [host, owner, repo] = normalized.replace(/^www\./, '').split('/')
+  return owner && repo ? `${host}/${owner}/${repo.replace(/\.git$/, '')}` : null
+}
+
+/**
+ * Does a GitHub url point into a subdirectory of its repo
+ * (`github.com/<owner>/<repo>/tree/<branch>/<path>`)? A bare `/tree/<branch>`
+ * is the repo root and does not count.
+ */
+export function isRepoSubdirectoryUrl(url: string | null | undefined): boolean {
+  const normalized = normalizeRepoUrl(url?.replace(/[#?].*$/, ''))
+  if (!normalized) return false
+  return /^(www\.)?github\.com\/[^/]+\/[^/]+\/tree\/[^/]+\/[^/]/.test(normalized)
+}
+
 export interface AttributionInput {
+  /** The server's stored github_url; a `/tree/<branch>/<path>` form marks a subdirectory. */
+  githubUrl?: string | null
   /** npm's `repository.directory`, when the package declares one. */
   npmDirectory?: string | null
   /** How many non-archived catalog servers resolve to this same repo. */
@@ -76,7 +105,7 @@ export interface AttributionVerdict {
  */
 export function decideStarAttribution(input: AttributionInput): AttributionVerdict {
   const dir = input.npmDirectory?.trim().replace(/^\.?\//, '').replace(/\/+$/, '')
-  if (dir && dir !== '.') {
+  if ((dir && dir !== '.') || isRepoSubdirectoryUrl(input.githubUrl)) {
     return { attribute: false, reason: 'monorepo-subdirectory' }
   }
   if ((input.serversSharingRepo ?? 1) > 1) {
@@ -182,12 +211,6 @@ export function npmRepoMatchesGithub(npmRepoUrl: string | null | undefined, gith
   const expanded = npmRepoUrl.trim()
     .replace(/^github:/i, 'https://github.com/')
     .replace(/^([\w.-]+\/[\w.-]+)$/, 'https://github.com/$1')
-  const repoKey = (url: string) => {
-    const normalized = normalizeRepoUrl(url.replace(/[#?].*$/, ''))
-    if (!normalized) return null
-    const [host, owner, repo] = normalized.replace(/^www\./, '').split('/')
-    return owner && repo ? `${host}/${owner}/${repo.replace(/\.git$/, '')}` : null
-  }
   const a = repoKey(expanded)
   return a !== null && a === repoKey(githubUrl)
 }
