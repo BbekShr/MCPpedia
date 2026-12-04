@@ -425,3 +425,16 @@ a, button, input, select, textarea {
     animation: none !important;
   }
 }
+
+/* mayacharts: theme tokens are read from the element, not :root. */
+maya-chart {
+  color-scheme: light;
+  --maya-fg: var(--text);
+  --maya-fg-muted: var(--text-muted);
+  --maya-bg: var(--bg);
+  --maya-accent: var(--accent);
+  --maya-font: var(--font-sans);
+}
+[data-theme="dark"] maya-chart {
+  color-scheme: dark;
+}
