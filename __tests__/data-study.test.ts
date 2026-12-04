@@ -165,6 +165,51 @@ describe('factCheck', () => {
     })
   })
 
+  describe('second review: units, dates and disguises', () => {
+    const m = sheets.find(s => s.key === 'maintenance')!
+    const md = (text: string) => `Opening.\n\n<KeyFindings>\n\n- One.\n\n</KeyFindings>\n\n${text}\n\n<Chart id="last-commit" />\n`
+
+    it.each([
+      ['a wrong day that contains the right one', 'On 13 December 2026 it changed.'],
+      ['a wrong day before the right month', 'On 5 December 2026 it changed.'],
+      ['an underscore-emphasised number', 'Roughly _55,000_ servers.'],
+      ['an underscore-emphasised percentage', 'Some __97%__ are abandoned.'],
+      ['per cent spelled out', 'About 5 per cent of them.'],
+      ['pct', 'About 5 pct of them.'],
+      ['percentage points', 'A gap of 8 percentage points.'],
+      ['a ratio with of', 'About 9 of 10 are fine.'],
+      ['a ratio with of every', 'About 9 of every 10 are fine.'],
+      ['a hyphenated ratio', 'A 9-in-10 share.'],
+      ['a fraction', 'About 9/10 of them.'],
+      ['a multiplication sign', 'That is 7× more.'],
+      ['a hyphenated multiple', 'A 5-times jump.'],
+      ['a threshold as odds', 'They outnumber the rest 31 to 1.'],
+      ['a threshold with no unit', 'A factor of 100 or more.'],
+      ['a threshold with a spaced percent sign', 'Fully 90 % of servers.'],
+      ['a count used as a percentage', 'Some 912% growth.'],
+      ['a percentage used as a count', 'There are 22.2 servers.'],
+      ['an unknown magnitude', 'Some 912 trillion requests.'],
+      ['a leading-dot decimal', 'A ratio of .55 overall.'],
+      ['fullwidth digits', 'Roughly ９０００ servers.'],
+      ['a protocol-relative link', 'See [this](//evil.example.com).'],
+      ['a bare URL', 'See https://evil.example.com for more.'],
+      ['a reference-style link', 'See [this][1].\n\n[1]: /analytics'],
+    ])('rejects %s', (_name, text) => {
+      expect(factCheck(md(text), m).ok).toBe(false)
+    })
+
+    it('still accepts a threshold with a non-breaking space before its unit', () => {
+      expect(factCheck(md('No commit for more than 90\u00a0days.'), m).ok).toBe(true)
+    })
+
+    it('reads a score threshold only with its unit', () => {
+      const g = sheets.find(s => s.key === 'score-gap')!
+      const gd = (text: string) => `Opening.\n\n<KeyFindings>\n\n- One.\n\n</KeyFindings>\n\n${text}\n\n<Chart id="score-gap" />\n`
+      expect(factCheck(gd('Servers scoring 80 points or more out of 100 points, and under 50 points.'), g).ok).toBe(true)
+      expect(factCheck(gd('That is 100 % of servers, 80 % of the rest, and 50.'), g).ok).toBe(false)
+    })
+  })
+
   it('counts quiet servers directly, so an undated server is not called abandoned', () => {
     const m = STUDIES.find(s => s.key === 'maintenance')!.build(counts, AS_OF)!
     const value = (id: string) => m.facts.find(f => f.id === id)?.value
@@ -237,6 +282,7 @@ describe('factCheck', () => {
     expect(extractNumbers('80,183 and 5.3% and 2k and 1.5 million')).toEqual([80183, 5.3, 2000, 1500000])
     expect(extractNumbers('12-48% and top-5000')).toEqual([12, 48, 5000])
     expect(extractNumbers('v2 and H2 and 1.5')).toEqual([1.5])
+    expect(extractNumbers('_55,000_ and .5')).toEqual([55000, 5])
   })
 
   it('passes the method box the pipeline appends', () => {

@@ -194,22 +194,22 @@ const scoreGap: Builder = (c, asOf) => {
     asOf,
     headline: c.score80UnderStars10,
     facts: facts(      count('total', 'servers in the catalog', c.total),
-      count('score-80', 'servers that score 80 or higher out of 100', c.score80),
-      count('score-80-under-10', 'servers that score 80 or higher and have fewer than 10 stars', c.score80UnderStars10),
-      share('score-80-under-10-share', 'share of the 80-plus servers that have fewer than 10 stars', c.score80UnderStars10, c.score80),
-      count('score-80-adopted', 'servers that score 80 or higher and have 10 or more stars', c.score80 - c.score80UnderStars10),
+      count('score-80', 'servers that score 80 points or more out of 100 points', c.score80),
+      count('score-80-under-10', 'servers that score 80 points or more and have fewer than 10 stars', c.score80UnderStars10),
+      share('score-80-under-10-share', 'share of the servers scoring 80 points or more that have fewer than 10 stars', c.score80UnderStars10, c.score80),
+      count('score-80-adopted', 'servers that score 80 points or more and have 10 or more stars', c.score80 - c.score80UnderStars10),
       count('stars-100', 'servers with 100 or more stars', c.stars100),
-      count('stars-100-under-50', 'servers with 100 or more stars that score under 50', c.stars100ScoreUnder50),
-      share('stars-100-under-50-share', 'share of the 100-star servers that score under 50', c.stars100ScoreUnder50, c.stars100),
+      count('stars-100-under-50', 'servers with 100 or more stars that score under 50 points', c.stars100ScoreUnder50),
+      share('stars-100-under-50-share', 'share of the 100-star servers that score under 50 points', c.stars100ScoreUnder50, c.stars100),
     ),
     charts: [
-      bar('score-gap', 'High score, low adoption', 'Servers scoring 80 or higher, split by whether they have 10 or more GitHub stars.', 'group', 'servers', 'Servers', [
-        { group: 'Score 80+, fewer than 10 stars', servers: c.score80UnderStars10 },
-        { group: 'Score 80+, 10 or more stars', servers: c.score80 - c.score80UnderStars10 },
-        { group: '100+ stars, score under 50', servers: c.stars100ScoreUnder50 },
+      bar('score-gap', 'High score, low adoption', 'Servers scoring 80 points or more, split by whether they have 10 or more stars.', 'group', 'servers', 'Servers', [
+        { group: '80 points or more, fewer than 10 stars', servers: c.score80UnderStars10 },
+        { group: '80 points or more, 10 or more stars', servers: c.score80 - c.score80UnderStars10 },
+        { group: '100 or more stars, under 50 points', servers: c.stars100ScoreUnder50 },
       ]),
     ],
-    method: `${METHOD} The score runs from 0 to 100 and is built from security, maintenance, efficiency, documentation and compatibility.`,
+    method: `${METHOD} The score runs from 0 to 100 points and is built from security, maintenance, efficiency, documentation and compatibility.`,
     limits: [...SHARED_LIMITS, 'The score rewards what can be measured from a repository: a license, recent commits, a clear README. It does not measure use.'],
   }
 }

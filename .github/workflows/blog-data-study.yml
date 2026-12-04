@@ -42,7 +42,13 @@ jobs:
         if: steps.prep.outputs.job_count == '1'
         run: npm install -g @anthropic-ai/claude-code
 
-      # 2) Write. Same CLI call as the other blog workflows.
+      # 2) Write, in a scratch directory OUTSIDE the checkout. The writer has
+      #    the Write tool, and Claude Code confines file writes to its working
+      #    directory, so running it here keeps it away from everything the later
+      #    steps trust: the repo's scripts and node_modules (run next with the
+      #    service-role key), content/blog/ (committed as-is), and
+      #    blog-work/job-0.json (the fact sheet the draft is checked against).
+      #    Only the draft is copied back.
       - name: Write the study with Claude
         if: steps.prep.outputs.job_count == '1'
         continue-on-error: true
@@ -50,6 +56,9 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
+          mkdir -p "${RUNNER_TEMP}/study/blog-work"
+          cp blog-work/prompt-0.txt "${RUNNER_TEMP}/study/blog-work/prompt-0.txt"
+          cd "${RUNNER_TEMP}/study"
           claude -p --allowedTools Write --model "${{ steps.prep.outputs.model_0 }}" --output-format json \
             < blog-work/prompt-0.txt > "${RUNNER_TEMP}/claude-result-0.json" 2>&1 || true
           node -e "
@@ -62,19 +71,23 @@ jobs:
             if (j.is_error) { console.log('Claude failed: ' + String(j.result).slice(0, 500)); process.exit(1); }
           "
 
-      # The writer has the Write tool and nothing confines it to blog-work/. A
-      # draft must arrive only as blog-work/output-0.md: if the model step
-      # touched any tracked or untracked file elsewhere (a post written straight
-      # into content/blog/ would skip the fact check; an edited script would run
-      # with secrets in the next step), stop before anything else executes.
-      - name: Refuse any file written outside blog-work
+      # Belt and braces for the isolation above: the checkout must be exactly as
+      # the prepare step left it. blog-work/ and node_modules/ are gitignored,
+      # so a clean `git status` says nothing about them; that is why the writer
+      # is kept out of the checkout and not merely watched.
+      - name: Collect the draft
         if: steps.prep.outputs.job_count == '1'
         run: |
-          STRAY=$(git status --porcelain --untracked-files=all | grep -v ' blog-work/' || true)
+          STRAY=$(git status --porcelain --untracked-files=all)
           if [ -n "$STRAY" ]; then
-            echo "::error title=Model step wrote outside blog-work::Refusing to continue."
+            echo "::error title=Checkout changed during the model step::Refusing to continue."
             echo "$STRAY"
             exit 1
+          fi
+          if [ -f "${RUNNER_TEMP}/study/blog-work/output-0.md" ]; then
+            cp "${RUNNER_TEMP}/study/blog-work/output-0.md" blog-work/output-0.md
+          else
+            echo "::warning::The writer produced no draft."
           fi
 
       # 3) Check and assemble. --finalize runs the fact-check gate
