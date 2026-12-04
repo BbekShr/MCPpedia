@@ -194,6 +194,20 @@ describe('factCheck', () => {
       ['a protocol-relative link', 'See [this](//evil.example.com).'],
       ['a bare URL', 'See https://evil.example.com for more.'],
       ['a reference-style link', 'See [this][1].\n\n[1]: /analytics'],
+      ['a small derived gap', 'That is a gap of 6 points.'],
+      ['a hyphenated small gap', 'That is a 6-point gap.'],
+      ['one in every', 'Roughly 1 in every 5 servers.'],
+      ['a factor', 'Larger by a factor of 5.'],
+      ['a margin', 'A 3-to-1 margin.'],
+      ['a colon ratio', 'A 3:1 ratio.'],
+      ['thirds', 'About 2 thirds of servers.'],
+      ['a fraction character', 'About ½ of servers.'],
+      ['an ordinal wrong day', 'On 5th December 2026 it changed.'],
+      ['an ordinal-of wrong day', 'On the 5th of December 2026 it changed.'],
+      ['a borrowed unit', 'Only 90 servers went 30 days without a push.'],
+      ['a borrowed unit across nouns', 'Some 100 servers have 10 stars.'],
+      ['a threshold as a multiple', 'Popular servers have 100 times more stars.'],
+      ['a threshold with extra words before its unit', 'Servers with 100 or more GitHub stars.'],
     ])('rejects %s', (_name, text) => {
       expect(factCheck(md(text), m).ok).toBe(false)
     })

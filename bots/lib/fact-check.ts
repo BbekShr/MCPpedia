@@ -9,8 +9,8 @@
  * Every number in a draft is read with its unit, and must be one of:
  *   - a percentage that is a percent fact in the sheet;
  *   - a plain number that is a count fact or a chart value in the sheet;
- *   - a threshold from the sheet's wording, with the same unit word close
- *     after it ("90 days", "10 or more stars"; never "90%" or "90 servers");
+ *   - a threshold from the sheet's wording, in the sheet's own phrase up to
+ *     its unit ("90 days", "10 or more stars"; never "90%" or "90 servers");
  *   - a whole number up to ten used for plain counting ("three changes"),
  *     not as a share, a ratio or a multiple.
  * Dates pass only if the sheet states them, written in full.
@@ -30,8 +30,11 @@ export interface FactCheckResult {
 /** Integers this small are counts of things in the prose ("three changes"). */
 const FREE_INTEGER_MAX = 10
 // ...but not when they are dressed as a measurement: "9 in 10", "9 of 10",
-// "9-in-10", "9/10", "7x", "7×", "5-times", "31 to 1".
-const MEASURE_AFTER = /^\s*-?\s*(x\b|×|times\b|fold\b|in[\s-]+\d|of\s+(every\s+)?\d|out\s+of\b|\/\s*\d|to\s+\d)/i
+// "9-in-10", "1 in every 5", "9/10", "3:1", "7x", "7×", "5-times", "31 to 1",
+// "a 6-point gap", "2 thirds".
+const MEASURE_AFTER = /^\s*-?\s*(x\b|×|times\b|fold\b|in[\s-]+(every\s+)?\d|of\s+(every\s+)?\d|out\s+of\b|\/\s*\d|:\s*\d|to[\s-]+\d|points?\b|halves\b|thirds?\b|quarters?\b|fifths?\b|tenths?\b)/i
+// ...or introduced as one: "by a factor of 5".
+const MEASURE_BEFORE = /\b(factor|multiple)\s+of\s*$/i
 
 /** A percentage, however it is written. */
 const PERCENT_AFTER = /^\s*(%|percent|per\s+cent|pct\b|percentage)/i
@@ -64,8 +67,13 @@ function canonical(n: number): string {
 interface Token {
   value: number
   percent: boolean
-  /** The unit word found within UNIT_REACH words after the number, singular, or "". */
+  /**
+   * The number's phrase up to its unit word, when one sits within UNIT_REACH
+   * words: "or more star", "day", "to day". Empty when there is no unit.
+   */
   unit: string
+  /** The text right before the number. */
+  before: string
   /** The text right after the number, for the small-integer rule. */
   after: string
 }
@@ -87,12 +95,16 @@ function tokens(text: string): Token[] {
     const after = clean.slice((m.index ?? 0) + m[0].length)
     // Words up to the end of the clause: a unit in the next sentence is not this number's unit.
     const words = (after.match(/^[^.,;:!?()\n]*/)?.[0] ?? '').match(/[A-Za-z]+/g) ?? []
-    const unit = words.slice(0, UNIT_REACH).find(w => UNIT.test(w)) ?? ''
+    const at = words.slice(0, UNIT_REACH).findIndex(w => UNIT.test(w))
+    // The whole phrase, not just the unit: "90 days" is a threshold, "90
+    // servers went 30 days" must not borrow the 30's unit.
+    const unit = at < 0 ? '' : [...words.slice(0, at), words[at].replace(/s$/i, '')].join(' ').toLowerCase()
     out.push({
       value: base * mult,
       percent: PERCENT_AFTER.test(after),
-      unit: unit.toLowerCase().replace(/s$/, ''),
+      unit,
       after,
+      before: clean.slice(Math.max(0, (m.index ?? 0) - 24), m.index ?? 0),
     })
   }
   return out
@@ -114,8 +126,9 @@ function datePatterns(iso: string): RegExp[] {
     whole(iso),
     whole(`${d} ${month} ${y}`),
     whole(`${month} ${d}, ${y}`),
-    // "December 2026" alone, never as the tail of a different day ("13 December 2026").
-    new RegExp(`(?<!\\d\\s?)${month} ${y}(?!\\d)`, 'g'),
+    // "December 2026" alone, never as the tail of a different day
+    // ("13 December 2026", "5th of December 2026").
+    new RegExp(`(?<!\\d(?:st|nd|rd|th)?(?:\\s+of)?\\s?)${month} ${y}(?!\\d)`, 'g'),
   ]
 }
 
@@ -124,7 +137,7 @@ export interface Allowed {
   counts: Set<string>
   /** Percent facts. A percentage must be one of these. */
   percents: Set<string>
-  /** Thresholds from the sheet's wording, as "number unit" ("90 day", "10 star"). */
+  /** Thresholds from the sheet's wording, as "number phrase" ("90 day", "10 or more star"). */
   thresholds: Set<string>
   /** Patterns for the dates the sheet states. */
   dates: RegExp[]
@@ -168,7 +181,8 @@ export function factCheck(body: string, sheet: FactSheet, extra: string[] = []):
 
   let text = [body, ...extra].join('\n')
   // Only ASCII digits are read below, so any other digit would be invisible.
-  if (/[^\P{Nd}0-9]/u.test(text)) errors.push('non-ASCII digits are not allowed')
+  if (/[^\P{Nd}0-9]/u.test(text) || /[\u00bc-\u00be\u2150-\u215e]/.test(text)) errors.push('non-ASCII digits and fraction characters are not allowed')
+  if (/(?<!\d)\.\d/.test(claimsOnly(text))) errors.push('write decimals with a leading zero')
   for (const date of allowed.dates) text = text.replace(date, ' ')
 
   const unknown = new Set<string>()
@@ -179,8 +193,10 @@ export function factCheck(body: string, sheet: FactSheet, extra: string[] = []):
       continue
     }
     if (allowed.counts.has(key)) continue
+    const measured = MEASURE_AFTER.test(t.after) || MEASURE_BEFORE.test(t.before)
+    // "31 to 90 days" is a range the sheet states; it is a threshold before it is a ratio.
     if (t.unit && allowed.thresholds.has(`${key} ${t.unit}`)) continue
-    if (Number.isInteger(t.value) && t.value <= FREE_INTEGER_MAX && !MEASURE_AFTER.test(t.after)) continue
+    if (Number.isInteger(t.value) && t.value <= FREE_INTEGER_MAX && !measured) continue
     unknown.add(key)
   }
   if (unknown.size > 0) {

@@ -644,7 +644,7 @@ THE NUMBERS RULE — a script checks this and a draft that breaks it is not publ
 - Never round, estimate or combine numbers. No "about 80,000", no "nearly half", no sums or differences you worked out. If the sheet does not state it, you cannot say it.
 - Write numbers above ten as digits, never as words.
 - A percentage must be a percentage in the sheet, and a plain number must be a plain number in the sheet. Never turn one into the other.
-- A threshold from the sheet's wording (90 days, 10 or more stars, 80 points) may be repeated only with its unit word (days, stars, points) right after it. It is not a result: never write it as a percentage or attach it to a different thing.
+- A threshold from the sheet's wording (90 days, 10 or more stars, 80 points) may be repeated only in the sheet's own words up to its unit (days, stars, points): write "100 or more stars", not "100 or more GitHub stars". It is not a result: never write it as a percentage or attach it to a different thing.
 - Whole numbers from 0 to 10 are free for ordinary counting, but not as a percentage, a ratio ("9 in 10", "9 of 10") or a multiple ("3x").
 - No URLs. Link only to pages on this site, by path.
 - Dates: only dates that appear in the sheet, written in full (4 December 2026).
