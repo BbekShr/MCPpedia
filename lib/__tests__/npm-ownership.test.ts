@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   looksLikeMcpPackage,
   npmPackageBelongsToRepo,
+  pipPackageBelongsToRepo,
   rankByOwnDownloads,
 } from '../npm-ownership'
 
@@ -87,5 +88,24 @@ describe('rankByOwnDownloads', () => {
       row('c', 'c-mcp-server', 'https://github.com/x/c-mcp-server', 1),
     ]
     expect(rankByOwnDownloads(rows, 2).map(r => r.slug)).toEqual(['a', 'b'])
+  })
+})
+
+describe('pipPackageBelongsToRepo', () => {
+  it('accepts a package named for its repo, across PEP 503 spellings', () => {
+    expect(pipPackageBelongsToRepo('wireshark-mcp', 'https://github.com/bx33661/wireshark-mcp')).toBe(true)
+    expect(pipPackageBelongsToRepo('Wireshark_MCP', 'git+https://github.com/bx33661/wireshark-mcp.git')).toBe(true)
+    expect(pipPackageBelongsToRepo('changedetection.io', 'https://github.com/dgtlmoon/changedetection.io')).toBe(true)
+    expect(pipPackageBelongsToRepo('gpt-researcher', 'https://github.com/assafelovic/gpt-researcher')).toBe(true)
+    expect(pipPackageBelongsToRepo('tzero-mcp', 'https://github.com/someone/tzero-mcp-server')).toBe(true)
+  })
+
+  it('rejects a package the repo merely mentions', () => {
+    expect(pipPackageBelongsToRepo('mcp-server-git', 'https://github.com/yawlabs/mcp-compliance')).toBe(false)
+    expect(pipPackageBelongsToRepo('litellm', 'https://github.com/ogham-mcp/ogham-mcp')).toBe(false)
+    // Unverifiable by name: a monorepo publishing under another name.
+    expect(pipPackageBelongsToRepo('mcp-server-git', 'https://github.com/modelcontextprotocol/servers')).toBe(false)
+    expect(pipPackageBelongsToRepo('mcp-server-git', null)).toBe(false)
+    expect(pipPackageBelongsToRepo(null, 'https://github.com/a/b')).toBe(false)
   })
 })

@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     ".wrangler/**",
     "cloudflare-env.d.ts",
+    // Compiled CLI (cli/ builds to its own npm package).
+    "cli/dist/**",
   ]),
 ]);
 

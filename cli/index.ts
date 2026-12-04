@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 
 /**
- * MCPpedia CLI — install MCP servers with one command.
- * Usage: npx mcppedia install <server-slug> [--client claude-desktop|cursor|claude-code]
+ * MCPpedia CLI — audit the MCP servers you already run, and install new ones.
+ * Usage: npx mcppedia audit [path] [--json]
+ *        npx mcppedia install <server-slug> [--client claude-desktop|cursor|claude-code]
  */
 
 import { writeFileSync, readFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
+import { runAudit, claudeDesktopConfigPath } from './audit.js'
 
 const API_BASE = 'https://mcppedia.org'
 
 const CLIENT_CONFIG_PATHS: Record<string, string> = {
-  'claude-desktop': join(homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'),
+  'claude-desktop': claudeDesktopConfigPath(homedir(), process.platform, process.env),
   'cursor': join(homedir(), '.cursor', 'mcp.json'),
   'claude-code': join(process.cwd(), '.mcp.json'),
 }
@@ -61,9 +63,10 @@ async function main() {
 
   if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
     console.log(`
-MCPpedia CLI — Install MCP servers easily
+MCPpedia CLI — Audit and install MCP servers
 
 Usage:
+  npx mcppedia audit [path] [--json]
   npx mcppedia install <server-slug> [--client <client>]
   npx mcppedia search <query>
   npx mcppedia info <server-slug>
@@ -73,7 +76,14 @@ Clients:
   cursor
   claude-code
 
+audit looks up every server in your MCP config on MCPpedia: score, open
+advisories and health. With no path it reads ./.mcp.json, ~/.cursor/mcp.json
+and the Claude Desktop config. It exits 1 when a server has an open advisory.
+Only package names and remote hosts are sent, never env values or args.
+
 Examples:
+  npx mcppedia audit
+  npx mcppedia audit .mcp.json --json
   npx mcppedia install slack-mcp
   npx mcppedia install github --client cursor
   npx mcppedia search "database"
@@ -83,7 +93,18 @@ Examples:
 
   const command = args[0]
 
-  if (command === 'install') {
+  if (command === 'audit') {
+    process.exitCode = await runAudit({
+      args: args.slice(1),
+      cwd: process.cwd(),
+      home: homedir(),
+      platform: process.platform,
+      env: process.env,
+      fetch: url => fetch(url, { headers: { 'User-Agent': 'mcppedia-cli' } }),
+      log: line => console.log(line),
+      error: line => console.error(line),
+    })
+  } else if (command === 'install') {
     const slug = args[1]
     if (!slug) {
       console.error('Usage: npx mcppedia install <server-slug>')
