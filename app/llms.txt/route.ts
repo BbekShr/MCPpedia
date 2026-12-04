@@ -24,7 +24,7 @@ The site is free, has no paywall, and accepts community submissions at ${SITE_UR
 - [FAQ](${SITE_URL}/faq): what MCP is, how to install servers, how the score works, security questions
 - [MCPpedia MCP server](${SITE_URL}/mcp): query this catalog from inside Claude, Cursor or Claude Code
 - [Claude Code skills directory](${SITE_URL}/skills): curated skills and plugins, distinct from MCP servers
-- [Get started](${SITE_URL}/get-started): how to install and configure MCP servers
+- [Get started](${SITE_URL}/get-started): beginner guide to what MCP is, how it works, and how to install a first server
 - [Scoring methodology](${SITE_URL}/methodology): how the 0-100 score is computed
 - [Security reports](${SITE_URL}/security): CVEs and advisories affecting MCP servers
 - [Guides](${SITE_URL}/guides): longer-form tutorials on using MCP

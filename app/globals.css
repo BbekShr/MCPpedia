@@ -401,6 +401,129 @@ a, button, input, select, textarea {
 }
 
 /* ============================================
+   /get-started lesson
+   ============================================
+   Same contract as the entrance motion above: every rule here is additive and
+   the resting state of every element is visible. The looping ones (typing
+   dots, the dashed "data is moving" connector, the switch nudge) are collapsed
+   to a single frame by the reduced-motion block at the bottom of this file. */
+
+/* Anchor targets clear the sticky nav (56px) and, below lg, the chapter bar. */
+.lesson-anchor { scroll-margin-top: 116px; }
+@media (min-width: 1024px) {
+  .lesson-anchor { scroll-margin-top: 84px; }
+}
+
+.lesson-prose > p {
+  font-size: 17px;
+  line-height: 1.7;
+  max-width: 680px;
+}
+.lesson-prose > p + p { margin-top: 1.1em; }
+.lesson-prose strong { font-weight: 650; color: var(--text); }
+
+@keyframes lessonPop {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+.lesson-pop { animation: lessonPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes lessonDot {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+.lesson-typing > span {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: lessonDot 1.2s infinite;
+}
+.lesson-typing > span:nth-child(2) { animation-delay: 0.15s; }
+.lesson-typing > span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes lessonNudge {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+.lesson-nudge { animation: lessonNudge 1.6s ease-out infinite; }
+
+@keyframes lessonFlow {
+  to { background-position: 16px 0; }
+}
+.lesson-wire {
+  height: 2px;
+  background: var(--border);
+}
+.lesson-wire[data-active="true"] {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 16px);
+  animation: lessonFlow 0.7s linear infinite;
+}
+.lesson-wire[data-active="true"][data-dir="back"] { animation-direction: reverse; }
+
+/* A dark "stage" used for the hero and the walkthrough picture. The element
+   also carries data-theme="dark", so every colour token inside it resolves to
+   its dark value whatever the page theme is. */
+.lesson-stage {
+  background-color: #080d17;
+  background-image:
+    radial-gradient(55% 75% at 85% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    radial-gradient(45% 65% at 0% 100%, color-mix(in srgb, var(--green) 16%, transparent), transparent 70%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
+}
+
+/* Oversized outlined chapter number, decorative only. */
+.lesson-numeral {
+  font-size: 148px;
+  line-height: 0.78;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--border);
+  user-select: none;
+}
+
+/* The message travelling between two parts of the walkthrough picture.
+   --from and --to are percentages along a track whose ends sit on the first
+   and last node. At rest (and under reduced motion) it sits at its
+   destination, so the picture still says where the message went. */
+@keyframes lessonTravel {
+  0%   { left: var(--from); opacity: 0; }
+  12%  { left: var(--from); opacity: 1; }
+  72%  { left: var(--to); opacity: 1; }
+  100% { left: var(--to); opacity: 0; }
+}
+@keyframes lessonRound {
+  0%   { left: var(--from); opacity: 0; }
+  8%   { left: var(--from); opacity: 1; }
+  42%  { left: var(--to); }
+  56%  { left: var(--to); }
+  90%  { left: var(--from); opacity: 1; }
+  100% { left: var(--from); opacity: 0; }
+}
+.lesson-packet {
+  left: var(--to);
+  animation: lessonTravel 2.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+.lesson-packet[data-round="true"] {
+  animation-name: lessonRound;
+  animation-duration: 3.2s;
+}
+
+/* Ring that goes out from a node as the message lands on it (72% of 2.4s). */
+@keyframes lessonArrive {
+  0%, 68% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  100%    { box-shadow: 0 0 0 16px transparent; }
+}
+.lesson-arrive { animation: lessonArrive 2.4s ease-out infinite; }
+
+/* The chapter bar scrolls sideways on small screens; the scrollbar is noise. */
+.lesson-chips { scrollbar-width: none; }
+.lesson-chips::-webkit-scrollbar { display: none; }
+
+/* ============================================
    Reduced motion (WCAG 2.3.3)
    ============================================
    Sitewide opt-out, deliberately last so it wins over everything above.
