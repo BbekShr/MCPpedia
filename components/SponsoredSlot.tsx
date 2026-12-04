@@ -26,7 +26,11 @@ export default function SponsoredSlot({ category, className = '' }: Props) {
     fetch(url)
       .then(r => (r.ok ? r.json() : { placements: [] }))
       .then(({ placements }: { placements: PublicPlacement[] }) => {
-        if (cancelled || placements.length === 0) return
+        if (cancelled) return
+        if (placements.length === 0) {
+          setPlacement(null)
+          return
+        }
         // Bookings that share a slot take turns.
         const chosen = placements[Math.floor(Math.random() * placements.length)]
         setPlacement(chosen)

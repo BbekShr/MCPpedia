@@ -70,10 +70,9 @@ grant execute on function public.record_sponsorship_event(uuid, text) to service
 
 -- Lifetime totals per booking for the admin screen. Summed in the database so
 -- the answer does not depend on PostgREST's row cap as daily rows pile up.
--- security_invoker keeps the tables' row level security in force, and the
--- revoke keeps the view out of the public API.
-create or replace view public.sponsorship_totals
-with (security_invoker = true) as
+-- Only service_role can select it (the revoke below keeps it out of the public
+-- API), so it needs no security_invoker, which would also require Postgres 15.
+create or replace view public.sponsorship_totals as
 select sponsorship_id,
        sum(views)::int as views,
        sum(clicks)::int as clicks

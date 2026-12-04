@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rateLimitIp, getClientIp } from '@/lib/rate-limit'
-import { isLikelyBot } from '@/lib/sponsorships'
+import { isLikelyBot, utcToday } from '@/lib/sponsorships'
 import { SITE_URL } from '@/lib/constants'
 
 const idSchema = z.uuid()
@@ -30,14 +30,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.redirect(`${SITE_URL}/sponsor`, 302)
   }
 
+  // Only a live booking redirects, so switching one off also retires its link.
+  const today = utcToday()
   const { data } = await createAdminClient('placements')
     .from('sponsorships')
     .select('url')
     .eq('id', id.data)
+    .eq('active', true)
+    .lte('starts_on', today)
+    .gte('ends_on', today)
     .maybeSingle()
   if (!data) return NextResponse.redirect(`${SITE_URL}/sponsor`, 302)
 
-  await record(request, id.data, 'click')
+  // Count only a person following the link. An <img> or fetch pointed at this
+  // URL from another site sends a different Sec-Fetch-Mode, and would otherwise
+  // add a click for every visitor to that site.
+  if (request.headers.get('sec-fetch-mode') === 'navigate') {
+    await record(request, id.data, 'click')
+  }
   return NextResponse.redirect(data.url, 302)
 }
 

@@ -7,7 +7,8 @@ import { utcToday, type PublicPlacement } from '@/lib/sponsorships'
 // booking starts and ends on its dates without waiting for an ISR page (some
 // are cached for 30 days) to rebuild.
 const HEADERS = { 'Cache-Control': 'public, max-age=300' }
-const MAX_PER_SLOT = 3
+// High enough that every booking in a slot gets its turn; the slot picks one at random.
+const MAX_PER_SLOT = 20
 
 /**
  * GET /api/placements            → live homepage placements
