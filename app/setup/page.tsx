@@ -5,21 +5,19 @@ import Link from 'next/link'
 import {
   ClaudeDesktopSettingsMock,
   ClaudeDesktopToolsMock,
-  CursorSettingsMock,
   TerminalMock,
-  VSCodeSettingsMock,
   MockWindow,
   MockCode,
 } from '@/components/MockWindow'
-import { Icon } from '@/components/ui/icons'
+import { Icon, type IconName } from '@/components/ui/icons'
 
 type Client = 'claude-desktop' | 'cursor' | 'claude-code' | 'vscode'
 
-const CLIENTS: { id: Client; name: string; icon: string }[] = [
-  { id: 'claude-desktop', name: 'Claude Desktop', icon: '🖥️' },
-  { id: 'cursor', name: 'Cursor', icon: '⌨️' },
-  { id: 'claude-code', name: 'Claude Code', icon: '💻' },
-  { id: 'vscode', name: 'VS Code', icon: '🔧' },
+const CLIENTS: { id: Client; name: string; icon: IconName }[] = [
+  { id: 'claude-desktop', name: 'Claude Desktop', icon: 'monitor' },
+  { id: 'cursor', name: 'Cursor', icon: 'laptop' },
+  { id: 'claude-code', name: 'Claude Code', icon: 'terminal' },
+  { id: 'vscode', name: 'VS Code', icon: 'file' },
 ]
 
 interface Step {
@@ -30,34 +28,59 @@ interface Step {
   tip?: string
 }
 
+// Every instruction below was checked against the app's own documentation in
+// December 2026. These menus move: /get-started carries the same facts in
+// components/learn/InstallPicker.tsx, so change both together.
+const PACKAGE = '@modelcontextprotocol/server-filesystem@2.4.1'
+
+const JSON_CONFIG = `{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "${PACKAGE}", "/Users/you/Desktop"]
+    }
+  }
+}`
+
+const VSCODE_CONFIG = `{
+  "mcpServers": {
+    "filesystem": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "${PACKAGE}", "/Users/you/Desktop"]
+    }
+  }
+}`
+
+const PATH_TIP =
+  'Change /Users/you/Desktop to a real folder. On Windows it looks like C:\\\\Users\\\\you\\\\Desktop, with doubled backslashes. The server can only touch the folders you list.'
+
 function getSteps(client: Client): Step[] {
   if (client === 'claude-desktop') {
     return [
       {
         title: 'Open Settings',
-        description: 'Click your profile icon in the bottom-left corner of Claude Desktop, then click Settings.',
-        visual: <ClaudeDesktopSettingsMock step="profile" />,
+        description: 'In Claude Desktop, open the Claude menu in the menu bar and choose "Settings…".',
+        visual: <ClaudeDesktopSettingsMock step="menu" />,
       },
       {
-        title: 'Go to Developer tab',
-        description: 'In the Settings window, click "Developer" in the left sidebar, then click "Edit Config".',
+        title: 'Go to the Developer tab',
+        description: 'In the Settings window, click "Developer", then click "Edit Config". Your config file opens in a text editor.',
         visual: <ClaudeDesktopSettingsMock step="developer" />,
         tip: 'If you don\'t see the Developer tab, update Claude Desktop to the latest version.',
       },
       {
         title: 'Paste the server config',
-        description: 'Your config file opens in a text editor. Paste the config from any MCPpedia server page.',
+        description: 'Paste the config from any MCPpedia server page and save. This example is the official Filesystem server. The file is claude_desktop_config.json, found in ~/Library/Application Support/Claude/ on macOS, %APPDATA%\\Claude\\ on Windows and ~/.config/Claude/ on Linux.',
         visual: <ClaudeDesktopSettingsMock step="config" />,
-        code: `// Config file location:
-// macOS:   ~/Library/Application Support/Claude/claude_desktop_config.json
-// Windows: %APPDATA%\\Claude\\claude_desktop_config.json`,
-        tip: 'You can add multiple servers - just add more entries inside "mcpServers". Make sure the JSON has no trailing commas.',
+        code: JSON_CONFIG,
+        tip: PATH_TIP + ' You can add more servers as extra entries inside "mcpServers".',
       },
       {
-        title: 'Restart and verify',
-        description: 'Close and reopen Claude Desktop. Go to Settings → Connectors to verify your MCP server is listed and connected.',
+        title: 'Quit, reopen and verify',
+        description: 'Quit Claude Desktop completely and reopen it. Then click the + button at the bottom-left of the message box and open "Connectors". Your server should be in the list.',
         visual: <ClaudeDesktopToolsMock />,
-        tip: 'If your server doesn\'t appear in Connectors, there\'s likely a JSON syntax error in your config. Try pasting your config into jsonlint.com to check.',
+        tip: 'If your server doesn\'t appear, there\'s likely a JSON syntax error in your config. Try pasting your config into jsonlint.com to check.',
       },
     ]
   }
@@ -65,26 +88,38 @@ function getSteps(client: Client): Step[] {
   if (client === 'cursor') {
     return [
       {
-        title: 'Open Cursor Settings',
-        description: 'Press ⌘+, (Mac) or Ctrl+, (Windows). Navigate to the MCP section in the sidebar.',
-        visual: <CursorSettingsMock step="settings" />,
-      },
-      {
-        title: 'Add MCP Server',
-        description: 'Click "Add MCP Server". Enter the server name and paste the config from MCPpedia.',
-        visual: <CursorSettingsMock step="mcp" />,
-        tip: 'The server name can be anything - it\'s just a label. Use something short like "github" or "slack".',
-      },
-      {
-        title: 'Restart Cursor',
-        description: 'Restart Cursor to load the new server. The MCP tools will be available in the AI chat panel.',
+        title: 'Create the config file',
+        description: 'Cursor reads MCP servers from a JSON file. Use ~/.cursor/mcp.json in your home folder for every project, or .cursor/mcp.json inside one project for just that project.',
         visual: (
           <TerminalMock lines={[
-            { text: 'MCP server "github" connected', color: '#28c840' },
-            { text: '6 tools available', color: '#28c840' },
-            { text: '' },
-            { text: 'Ready to use!', color: '#58a6ff' },
+            { prompt: true, text: 'mkdir -p ~/.cursor' },
+            { prompt: true, text: 'touch ~/.cursor/mcp.json' },
           ]} />
+        ),
+      },
+      {
+        title: 'Paste the server config',
+        description: 'Paste the config from any MCPpedia server page and save. It is the same shape Claude Desktop uses.',
+        visual: (
+          <MockWindow title="~/.cursor/mcp.json" dark>
+            <MockCode dark>{JSON_CONFIG}</MockCode>
+          </MockWindow>
+        ),
+        tip: PATH_TIP,
+      },
+      {
+        title: 'Restart and verify',
+        description: 'Restart the app and open its MCP settings. Your server should appear there with its tools switched on.',
+        visual: (
+          <MockWindow title="MCP servers" dark>
+            <div className="flex items-center justify-between border border-[#333] rounded p-2">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-[#28c840]" />
+                <span className="text-[11px] font-medium text-[#d4d4d4]">filesystem</span>
+              </div>
+              <span className="text-[10px] text-[#28c840]">tools enabled</span>
+            </div>
+          </MockWindow>
         ),
       },
     ]
@@ -93,48 +128,46 @@ function getSteps(client: Client): Step[] {
   if (client === 'claude-code') {
     return [
       {
-        title: 'Create .mcp.json in your project',
-        description: 'In the root of your project directory, create a file called .mcp.json. Claude Code detects this automatically.',
+        title: 'Add the server with one command',
+        description: 'Run this in your terminal. Everything after the -- is the command that starts the server, and ~/Desktop is the folder it is allowed to touch.',
         visual: (
           <TerminalMock lines={[
-            { prompt: true, text: 'cd ~/my-project' },
-            { prompt: true, text: 'touch .mcp.json' },
-            { prompt: true, text: 'code .mcp.json  # or your editor' },
+            { prompt: true, text: 'claude mcp add filesystem -- \\' },
+            { text: `    npx -y ${PACKAGE} ~/Desktop` },
           ]} />
         ),
+        code: `claude mcp add filesystem -- npx -y ${PACKAGE} ~/Desktop`,
+        tip: 'For a remote server it is: claude mcp add --transport http <name> <url>',
       },
       {
-        title: 'Paste the server config',
-        description: 'Copy the install config from any MCPpedia server page and paste it into .mcp.json.',
+        title: 'Start Claude Code and verify',
+        description: 'Run claude, then type /mcp. It lists your servers, shows whether each is connected, and handles sign-in for remote ones.',
+        visual: (
+          <TerminalMock lines={[
+            { prompt: true, text: 'claude' },
+            { text: '' },
+            { text: '> /mcp', color: '#58a6ff' },
+            { text: '  filesystem   connected', color: '#28c840' },
+          ]} />
+        ),
+        tip: 'You can also run "claude mcp list" outside a session.',
+      },
+      {
+        title: 'Optional: share it with your team',
+        description: 'Add --scope project to the command and Claude Code writes the server to a .mcp.json file in the project root, which you can commit so everyone on the project gets it.',
         visual: (
           <MockWindow title=".mcp.json" dark>
             <MockCode dark>{`{
   "mcpServers": {
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      "args": ["-y", "${PACKAGE}", "."]
     }
   }
 }`}</MockCode>
           </MockWindow>
         ),
-        tip: 'The "." at the end means the current directory. Change it to the folder path you want to give access to.',
-      },
-      {
-        title: 'Start Claude Code',
-        description: 'Run `claude` in your terminal. It will automatically detect .mcp.json and connect to the servers.',
-        visual: (
-          <TerminalMock lines={[
-            { prompt: true, text: 'claude' },
-            { text: '' },
-            { text: '  Claude Code v4.2.0', color: '#58a6ff' },
-            { text: '  MCP: filesystem connected (7 tools)', color: '#28c840' },
-            { text: '' },
-            { text: '  How can I help?', color: '#d4d4d4' },
-            { prompt: true, text: 'List the files in this project' },
-          ]} />
-        ),
-        tip: 'For global servers (not project-specific), add them to ~/.claude/settings.json instead.',
+        tip: 'The "." means the project folder itself.',
       },
     ]
   }
@@ -147,7 +180,7 @@ function getSteps(client: Client): Step[] {
       visual: (
         <MockWindow title="VS Code - Extensions" dark>
           <div className="flex items-center gap-2 px-2 py-1 bg-[#2d2d2d] border border-[#444] rounded mb-2">
-            <span className="text-[10px] text-[#999]">🔍</span>
+            <Icon name="search" size={10} style={{ color: '#999' }} />
             <span className="text-[11px] text-[#d4d4d4]">GitHub Copilot</span>
           </div>
           <div className="flex items-center gap-3 p-2 bg-[#2d2d2d] rounded">
@@ -162,41 +195,39 @@ function getSteps(client: Client): Step[] {
       ),
     },
     {
-      title: 'Open MCP settings',
-      description: 'Open Settings (⌘+,), search "MCP". Click "Edit in settings.json" under GitHub Copilot > Chat: MCP Servers.',
-      visual: <VSCodeSettingsMock />,
-    },
-    {
-      title: 'Add server configuration',
-      description: 'Add the MCP server config to your settings.json file.',
+      title: 'Run "MCP: Add Server"',
+      description: 'Open the Command Palette (⌘/Ctrl+Shift+P), type "MCP: Add Server" and follow the prompts. When it asks where to save, choose "Global" so the server is available in every workspace.',
       visual: (
-        <MockWindow title="settings.json" dark>
-          <MockCode dark>{`{
-  "github.copilot.chat.mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "."
-      ]
-    }
-  }
-}`}</MockCode>
-          <div className="mt-1 text-[10px] text-[#58a6ff]">↑ Paste config from MCPpedia server page</div>
+        <MockWindow title="VS Code - Command Palette" dark>
+          <div className="px-2 py-1 bg-[#2d2d2d] border border-[#0969da] rounded text-[11px] text-[#d4d4d4] mb-1">
+            &gt; MCP: Add Server
+          </div>
+          <div className="px-2 py-1 rounded bg-[#04395e] text-[11px] text-[#d4d4d4]">MCP: Add Server…</div>
+          <div className="px-2 py-1 text-[11px] text-[#999]">MCP: Browse MCP Servers</div>
         </MockWindow>
       ),
     },
     {
-      title: 'Reload and use',
-      description: 'Press ⌘+Shift+P → "Reload Window". The MCP tools are now available in Copilot Chat.',
+      title: 'Or paste the config yourself',
+      description: 'The same thing by hand: put the server in ~/.copilot/mcp-config.json. Note the extra "type" line compared with the other apps.',
       visual: (
-        <TerminalMock lines={[
-          { text: '> Developer: Reload Window', color: '#58a6ff' },
-          { text: '' },
-          { text: 'MCP server "filesystem" connected', color: '#28c840' },
-          { text: '7 tools available in Copilot Chat', color: '#28c840' },
-        ]} />
+        <MockWindow title="~/.copilot/mcp-config.json" dark>
+          <MockCode dark>{VSCODE_CONFIG}</MockCode>
+        </MockWindow>
+      ),
+      tip: PATH_TIP,
+    },
+    {
+      title: 'Use it in Copilot Chat',
+      description: 'Open Copilot Chat and ask in plain words. The server\'s tools are available to Copilot, and it will ask before it runs one.',
+      visual: (
+        <MockWindow title="Copilot Chat" dark>
+          <div className="text-[11px] text-[#d4d4d4]">What is on my Desktop?</div>
+          <div className="mt-2 border border-[#333] rounded p-2 text-[10px] text-[#999]">
+            Run <span className="text-[#58a6ff]">list_directory</span> from filesystem?
+            <span className="ml-2 px-1.5 py-0.5 bg-[#0969da] text-white rounded">Allow</span>
+          </div>
+        </MockWindow>
       ),
     },
   ]
@@ -247,9 +278,21 @@ export default function SetupPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-text-primary mb-2">How to Set Up MCP Servers</h1>
-      <p className="text-text-muted mb-8">
+      <p className="text-text-muted mb-4">
         Visual step-by-step guide. Works for any MCP server on MCPpedia.
       </p>
+      <div className="flex gap-2 p-3 mb-8 rounded-md bg-accent-subtle text-sm">
+        <Icon name="info" size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+        <p className="text-text-muted text-sm">
+          New to MCP? Start with the{' '}
+          <Link href="/get-started" className="text-accent hover:text-accent-hover">beginner&apos;s guide</Link>,
+          which explains what a server is before you install one. Local servers like the example
+          here need{' '}
+          <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">Node.js</a>{' '}
+          24 or newer. If your AI app is an agent that can run commands (Claude Code, Cursor, VS
+          Code&apos;s Copilot), you can also just ask it to install the server for you.
+        </p>
+      </div>
 
       {/* Client picker */}
       <div className="mb-8">
@@ -265,7 +308,7 @@ export default function SetupPage() {
                   : 'border-border text-text-muted hover:border-accent/30 hover:bg-bg-tertiary'
               }`}
             >
-              <span className="text-xl block mb-1">{c.icon}</span>
+              <span className="block mb-1.5"><Icon name={c.icon} size={20} /></span>
               {c.name}
             </button>
           ))}
@@ -380,15 +423,11 @@ type %APPDATA%\\Claude\\claude_desktop_config.json`}</pre>
             </summary>
             <div className="px-4 py-3 border-t border-border text-text-muted space-y-2">
               <p>Remote servers connect over the internet instead of running locally. Two ways to set them up:</p>
-              <p className="font-medium text-text-primary">Option A: Native remote (if your client supports it)</p>
-              <pre className="bg-code-bg p-2 rounded mt-1 text-xs font-mono">{`{
-  "mcpServers": {
-    "server-name": {
-      "url": "https://the-server-url.com/mcp",
-      "transport": "streamable-http"
-    }
-  }
-}`}</pre>
+              <p className="font-medium text-text-primary">Option A: Add it the way your app expects</p>
+              <ul className="list-disc list-inside space-y-1">
+                <li><strong>Claude Desktop:</strong> Settings → Connectors → &quot;Add custom connector&quot;, then paste the server&apos;s URL. Remote servers do not go in the config file.</li>
+                <li><strong>Claude Code:</strong> <code className="bg-code-bg px-1 rounded">claude mcp add --transport http server-name https://the-server-url.com/mcp</code></li>
+              </ul>
               <p className="font-medium text-text-primary mt-2">Option B: Via mcp-remote proxy (works everywhere)</p>
               <pre className="bg-code-bg p-2 rounded mt-1 text-xs font-mono">{`{
   "mcpServers": {
@@ -398,7 +437,7 @@ type %APPDATA%\\Claude\\claude_desktop_config.json`}</pre>
     }
   }
 }`}</pre>
-              <p>If Option A doesn&apos;t work, try Option B. If neither works, the server might be down - use the &quot;Test This Server&quot; button on its MCPpedia page.</p>
+              <p>If your app has no option for remote servers, or Option A doesn&apos;t work, try Option B. If neither works, the server might be down - use the &quot;Test This Server&quot; button on its MCPpedia page.</p>
             </div>
           </details>
 
@@ -421,10 +460,10 @@ type %APPDATA%\\Claude\\claude_desktop_config.json`}</pre>
               &quot;Command not found: npx&quot; or &quot;npm ERR&quot;
             </summary>
             <div className="px-4 py-3 border-t border-border text-text-muted space-y-2">
-              <p>Install Node.js from <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">nodejs.org</a> (LTS version, v18 or higher). After installing:</p>
+              <p>Install Node.js from <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">nodejs.org</a> (the current LTS version). After installing:</p>
               <ul className="list-disc list-inside space-y-1">
                 <li><strong>Restart your terminal</strong> (close and reopen)</li>
-                <li>Verify: <code className="bg-code-bg px-1 rounded">node --version</code> should show v18+</li>
+                <li>Verify: <code className="bg-code-bg px-1 rounded">node --version</code> should print a version (the official Filesystem server needs 24 or newer)</li>
                 <li>Verify: <code className="bg-code-bg px-1 rounded">npx --version</code> should work</li>
                 <li>Then restart Claude Desktop / Cursor</li>
               </ul>
@@ -441,13 +480,13 @@ type %APPDATA%\\Claude\\claude_desktop_config.json`}</pre>
   "mcpServers": {
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.1", "/Users/you/Desktop"]
     },
-    "search": {
+    "with-a-key": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-brave-search"],
+      "args": ["-y", "some-server-package"],
       "env": {
-        "BRAVE_API_KEY": "your-api-key"
+        "API_KEY": "your-api-key"
       }
     },
     "remote-server": {
@@ -466,7 +505,7 @@ type %APPDATA%\\Claude\\claude_desktop_config.json`}</pre>
             <div className="px-4 py-3 border-t border-border text-text-muted space-y-2">
               <p>Try running the server manually in your terminal to see the actual error:</p>
               <pre className="bg-code-bg p-2 rounded mt-1 text-xs font-mono">{`# For npm servers:
-npx -y @modelcontextprotocol/server-filesystem /tmp
+npx -y @modelcontextprotocol/server-filesystem@2.4.1 /tmp
 
 # For remote servers:
 npx mcp-remote https://example.com/mcp`}</pre>
