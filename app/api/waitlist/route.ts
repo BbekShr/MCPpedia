@@ -15,6 +15,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }
 
+  // A cross-site form can only send simple content types, so requiring JSON
+  // stops another page from adding emails with its visitors' rate budgets.
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return NextResponse.json({ error: 'Expected application/json' }, { status: 415 })
+  }
+
   let body: unknown
   try {
     body = await request.json()
