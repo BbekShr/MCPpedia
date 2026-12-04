@@ -166,8 +166,9 @@ export default function MethodologyPage() {
           <p className="text-text-muted">
             Scores are computed entirely by algorithm. No server author, sponsor, or MCPpedia team member
             can manually change a score. The only way to improve a score is to improve the server:
-            fix CVEs, add documentation, maintain the code, and support more transports. Financial
-            support for MCPpedia has no effect on any score or listing position.
+            fix CVEs, add documentation, maintain the code, and support more transports. Neither
+            financial support nor sponsorship has any effect on a score. Sponsored placements appear
+            in separate slots marked &ldquo;Sponsored&rdquo; and never change the ranked order of a list.
           </p>
           <p className="text-text-muted mt-2">
             The scoring algorithm itself is open source. You can audit it at{' '}

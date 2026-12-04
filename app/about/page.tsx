@@ -135,13 +135,15 @@ export default async function AboutPage() {
         <section id="support">
           <h2 className="text-lg font-semibold mb-2">Support MCPpedia</h2>
           <p className="text-text-muted">
-            MCPpedia has no ads, no paid placements, and no affiliate fees. Hosting, the database, and the
+            MCPpedia has no ads and no affiliate fees. Companies can{' '}
+            <Link href="/sponsor" className="text-accent hover:text-accent-hover">sponsor</Link> a placement
+            that is always labeled, and no one can pay for a score. Hosting, the database, and the
             daily scanning bots cost real money every month. If MCPpedia saves you time, you can chip in to
             keep it running. Payments go to Pasa LLC, which operates MCPpedia; they are not tax-deductible
             donations.
           </p>
           <p className="text-text-muted mt-2">
-            Support never affects scores or placement.{' '}
+            Neither support nor sponsorship affects a score or the ranked order of any list.{' '}
             <Link href="/methodology#no-manual-overrides" className="text-accent hover:text-accent-hover">How scores stay independent</Link>.
           </p>
           <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 text-accent hover:text-accent-hover font-medium">
