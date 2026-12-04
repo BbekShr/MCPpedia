@@ -435,6 +435,14 @@ maya-chart {
   --maya-accent: var(--accent);
   --maya-font: var(--font-sans);
 }
+/* Blog charts sit on the article background and size themselves here: the
+   blog chart component sets no inline style. */
+.blog-chart maya-chart {
+  display: block;
+  height: 320px;
+  --maya-bg: transparent;
+  --maya-grid: var(--border-muted);
+}
 [data-theme="dark"] maya-chart {
   color-scheme: dark;
 }

@@ -11,6 +11,7 @@ import NewsletterSignup from '@/components/NewsletterSignup'
 import ShareButtons from '@/components/blog/ShareButtons'
 import TableOfContents from '@/components/blog/TableOfContents'
 import { blogComponents } from '@/components/blog'
+import Chart from '@/components/blog/Chart'
 import { Icon } from '@/components/ui/icons'
 
 const categoryLabels: Record<BlogCategory, string> = {
@@ -193,7 +194,7 @@ export default async function BlogPostPage({
           prose-hr:border-border prose-hr:my-12
           prose-img:rounded-xl prose-img:border prose-img:border-border prose-img:shadow-sm
         ">
-          <MDXRemote source={post.content} components={blogComponents} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
+          <MDXRemote source={post.content} components={{ ...blogComponents, Chart: (props: { id?: unknown }) => <Chart id={props.id} charts={post.charts} /> }} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
         </div>
 
         {/* Share CTA */}
@@ -290,7 +291,9 @@ export default async function BlogPostPage({
             href="/servers"
             className="px-4 py-2 text-sm font-medium rounded-md bg-accent text-accent-fg hover:bg-accent-hover transition-colors whitespace-nowrap"
           >
-            Search 17,500+ MCP servers &rarr;
+            {/* No count here on purpose: this page is prerendered, so a number
+                would be stale between deploys. It said "17,500+" at 81,000. */}
+            Search the MCP server catalog &rarr;
           </Link>
         </div>
       </div>

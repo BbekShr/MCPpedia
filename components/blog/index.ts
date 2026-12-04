@@ -4,6 +4,8 @@ import ScoreBreakdown, { ScoreRow } from './ScoreBreakdown'
 import PullQuote from './PullQuote'
 import SectionLabel from './SectionLabel'
 import ServerCardMini from './ServerCardMini'
+import KeyFindings from './KeyFindings'
+import Method from './Method'
 
 export const blogComponents = {
   Callout,
@@ -14,4 +16,6 @@ export const blogComponents = {
   PullQuote,
   SectionLabel,
   ServerCardMini,
+  KeyFindings,
+  Method,
 }

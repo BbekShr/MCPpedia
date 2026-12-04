@@ -1,10 +1,14 @@
 /**
  * Blog Generator — auto-generates blog posts from MCPpedia data.
- * Runs weekly (Tuesday) via GitHub Actions and produces 1 MDX article per run:
- * the weekly issue (one server worth trying, what to patch, one catalog
- * finding — selection logic in lib/weekly-issue.ts).
- * Also runs daily in --security-only mode to publish urgent CVE alerts. Alerts
- * are planned ONLY in that mode, so they can never take the weekly's slot.
+ * Three schedules, one post type each, and each can decide to publish nothing:
+ *   weekly (Tuesday)        the weekly issue: one server worth trying, what to
+ *                           patch, one catalog finding (lib/weekly-issue.ts).
+ *                           No eligible pick means no post that week.
+ *   daily  --security-only  an alert for new critical/high advisories on
+ *                           servers people run.
+ *   monthly --study         a data study: one question answered from the
+ *                           catalog, written from a fact sheet and rejected by
+ *                           lib/fact-check.ts if it states any other number.
  *
  * Both workflows run --prepare, hand the prompt to the Claude Code action, then
  * --finalize. --render builds the same planned article from the templates in
@@ -21,6 +25,9 @@ import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { renderArticle } from './lib/blog-templates'
 import { MAX_JOBS, DEFAULT_MODEL, modelForType } from './lib/blog-planning'
+import { validateSpec } from 'mayacharts'
+import { pickStudy, renderMethod, type FactSheet, type StudyCounts, type StudyRecord } from './lib/data-study'
+import { factCheck } from './lib/fact-check'
 import {
   ALERT_MAX_ADVISORIES,
   ALERT_MIN_STARS,
@@ -44,16 +51,10 @@ const supabase = createAdminClient('bot-generate-blog')
 const blogDir = path.join(process.cwd(), 'content', 'blog')
 const metaPath = path.join(blogDir, '.meta.json')
 
-const CATEGORIES = [
-  'productivity', 'developer-tools', 'data', 'finance', 'ai-ml',
-  'communication', 'cloud', 'security', 'analytics', 'design',
-  'devops', 'education', 'entertainment', 'health', 'marketing', 'other',
-]
-
 // ---------- Types ----------
 
 interface ArticlePlan {
-  type: 'weekly-roundup' | 'server-spotlight' | 'security-alert' | 'trending' | 'category-deep-dive' | 'seo-guide'
+  type: 'weekly-roundup' | 'security-alert' | 'data-study'
   data: Record<string, unknown>
   prompt: string
 }
@@ -75,109 +76,11 @@ interface Meta {
   weeklyPickSlugs: string[]
   // Key of the catalog finding the last weekly issue ran, for rotation.
   lastFindingKey: string | null
+  // Data studies: the last one run (for rotation) and each study's headline
+  // number when it last ran (a repeat must have moved to be worth publishing).
+  lastStudyKey: string | null
+  studyHistory: Record<string, StudyRecord>
 }
-
-// ---------- SEO Keyword Targets ----------
-// These are high-intent search queries that MCPpedia should rank for.
-// Each topic targets a specific keyword cluster and provides context for the article.
-
-const SEO_TOPICS: Array<{
-  keyword: string
-  title: string
-  intent: string
-  angle: string
-  dataNeeded: 'top-servers' | 'category' | 'ecosystem-stats' | 'security'
-  category?: string
-}> = [
-  {
-    keyword: 'how to use MCP with Claude Desktop',
-    title: 'How to Use MCP Servers with Claude Desktop: Complete Setup Guide',
-    intent: 'tutorial',
-    angle: 'Step-by-step guide from zero to working MCP server. Cover installation, config file editing, testing, and troubleshooting. Recommend the 3 best beginner-friendly servers to start with.',
-    dataNeeded: 'top-servers',
-  },
-  {
-    keyword: 'best MCP servers 2026',
-    title: 'The Best MCP Servers in 2026: Ranked by Security, Speed, and Reliability',
-    intent: 'listicle',
-    angle: 'Definitive ranking of the top 15 MCP servers based on MCPpedia scores. Group by use case. Include score breakdowns and install configs for each.',
-    dataNeeded: 'top-servers',
-  },
-  {
-    keyword: 'MCP vs API what is the difference',
-    title: 'MCP vs APIs vs CLI: What\'s the Difference and When to Use Each',
-    intent: 'explainer',
-    angle: 'Technical comparison of MCP protocol vs REST/GraphQL APIs. Explain when MCP makes sense (AI-native tooling, Claude integration) vs when a regular API is better. Use real examples from MCPpedia data.',
-    dataNeeded: 'ecosystem-stats',
-  },
-  {
-    keyword: 'is MCP server safe security risks',
-    title: 'Are MCP Servers Safe? Security Risks You Need to Know About',
-    intent: 'security-guide',
-    angle: 'Honest assessment of MCP security landscape using real CVE data. Cover tool poisoning, injection risks, and how to evaluate server safety. Link to MCPpedia scoring methodology.',
-    dataNeeded: 'security',
-  },
-  {
-    keyword: 'MCP server for coding programming',
-    title: 'The 10 Best MCP Servers for Coding and Software Development',
-    intent: 'listicle',
-    angle: 'Curated list for developers: GitHub, databases, filesystem, testing, CI/CD. For each, explain what it does, score, and specific use cases where it shines.',
-    dataNeeded: 'category',
-    category: 'developer-tools',
-  },
-  {
-    keyword: 'how to build MCP server',
-    title: 'How to Build Your Own MCP Server: A Developer\'s Guide',
-    intent: 'tutorial',
-    angle: 'Guide for developers who want to create their own MCP server. Cover the protocol basics, SDK options, best practices from top-scoring servers, and how to get listed on MCPpedia.',
-    dataNeeded: 'top-servers',
-  },
-  {
-    keyword: 'Claude Desktop plugins tools extensions',
-    title: 'Claude Desktop Plugins and Tools: The Complete Guide to MCP Servers',
-    intent: 'explainer',
-    angle: 'Explain that MCP servers ARE the plugin system for Claude Desktop. Cover how they work, where to find them (MCPpedia), how to install, and the top 10 most popular ones.',
-    dataNeeded: 'top-servers',
-  },
-  {
-    keyword: 'MCP server database SQL postgres',
-    title: 'Best MCP Servers for Databases: Query SQL from Claude in Seconds',
-    intent: 'listicle',
-    angle: 'Compare all database MCP servers: Postgres, MySQL, SQLite, MongoDB, Redis, vector DBs. Score comparison, feature matrix, which to pick for what use case.',
-    dataNeeded: 'category',
-    category: 'data',
-  },
-  {
-    keyword: 'MCP server Slack email productivity',
-    title: 'Turn Claude into Your Productivity Assistant: Best MCP Servers for Slack, Email, and More',
-    intent: 'listicle',
-    angle: 'Cover the productivity stack: Slack, Gmail, Calendar, Notion, Linear, Todoist. How each server works, what it can do, setup tips, and security considerations.',
-    dataNeeded: 'category',
-    category: 'productivity',
-  },
-  {
-    keyword: 'MCP server comparison which is best',
-    title: 'How to Choose the Right MCP Server: A Framework for Comparing Options',
-    intent: 'guide',
-    angle: 'Teach readers the 5 dimensions of MCPpedia scoring and how to use them to pick servers. Walk through a real comparison using 2-3 server pairs. Link to the comparison tool.',
-    dataNeeded: 'top-servers',
-  },
-  {
-    keyword: 'AI coding tools 2026 best',
-    title: 'AI Coding Tools in 2026: How MCP Servers Are Changing Development',
-    intent: 'thought-piece',
-    angle: 'MCP servers as the new category of AI dev tools. Cover the ecosystem size, growth trajectory, and why they matter. Feature the best dev-focused servers with real data.',
-    dataNeeded: 'ecosystem-stats',
-  },
-  {
-    keyword: 'MCP server GitHub integration',
-    title: 'GitHub + Claude: The Best MCP Servers for GitHub Integration',
-    intent: 'listicle',
-    angle: 'Deep comparison of GitHub-related MCP servers. PR reviews, issue management, code search, repo management. Which has the best tools, best security score, and easiest setup.',
-    dataNeeded: 'category',
-    category: 'developer-tools',
-  },
-]
 
 // ---------- Helpers ----------
 
@@ -192,6 +95,8 @@ function loadMeta(): Meta {
     publishedCveIds: [],
     weeklyPickSlugs: [],
     lastFindingKey: null,
+    lastStudyKey: null,
+    studyHistory: {},
   }
   if (!fs.existsSync(metaPath)) return defaults
   try {
@@ -314,45 +219,6 @@ function alertKey(a: { id: string; cve_id?: string | null }): string {
   return a.cve_id || a.id
 }
 
-async function getTopServersInCategory(category: string) {
-  const { data } = await supabase
-    .from('servers')
-    .select('slug, name, tagline, description, categories, github_stars, score_total, tools, score_security, score_maintenance')
-    .contains('categories', [category])
-    .eq('is_archived', false)
-    .order('score_total', { ascending: false })
-    .limit(10)
-  return data || []
-}
-
-async function getHighestScoredNewServer(excludeSlugs: string[]) {
-  const { data } = await supabase
-    .from('servers')
-    .select('slug, name, tagline, description, categories, github_stars, score_total, tools, resources, prompts, score_security, score_maintenance, score_documentation, score_efficiency, score_compatibility, github_url, npm_package, pip_package')
-    .gte('created_at', daysAgo(14))
-    .eq('is_archived', false)
-    .order('score_total', { ascending: false })
-    .limit(20)
-
-  if (!data) return null
-  return data.find(s => !excludeSlugs.includes(s.slug)) || data[0] || null
-}
-
-async function getEcosystemStats() {
-  const { count: totalServers } = await supabase
-    .from('servers')
-    .select('id', { count: 'exact', head: true })
-    .eq('is_archived', false)
-
-  const { count: newThisWeek } = await supabase
-    .from('servers')
-    .select('id', { count: 'exact', head: true })
-    .gte('created_at', daysAgo(7))
-    .eq('is_archived', false)
-
-  return { totalServers: totalServers || 0, newThisWeek: newThisWeek || 0 }
-}
-
 // ---------- Weekly issue data ----------
 
 /** Servers added in the last 30 days that already clear the pick floor. */
@@ -472,9 +338,86 @@ async function getWeeklyIssueData(meta: Meta): Promise<WeeklyIssueData | null> {
   }
 }
 
+// ---------- Data study counts ----------
+
+/**
+ * Every number a data study can cite, as head-only count queries plus one small
+ * read of daily_metrics. No server rows are downloaded.
+ */
+async function getStudyCounts(): Promise<StudyCounts> {
+  const active = () => supabase.from('servers').select('id', { count: 'exact', head: true }).eq('is_archived', false)
+  const openAdvisories = (severity: string) =>
+    supabase
+      .from('security_advisories')
+      .select('id, servers!inner(is_archived)', { count: 'exact', head: true })
+      .eq('status', 'open')
+      .eq('severity', severity)
+      .eq('servers.is_archived', false)
+
+  const queries = {
+    total: active(),
+    withRepo: active().not('github_url', 'is', null),
+    noRepoRemote: active().is('github_url', null).not('remote_url', 'is', null),
+    stars1: active().gte('github_stars', 1),
+    stars10: active().gte('github_stars', 10),
+    stars100: active().gte('github_stars', 100),
+    stars1000: active().gte('github_stars', 1000),
+    stars10000: active().gte('github_stars', 10000),
+    score80: active().gte('score_total', 80),
+    score80UnderStars10: active().gte('score_total', 80).lt('github_stars', 10),
+    stars100ScoreUnder50: active().gte('github_stars', 100).lt('score_total', 50),
+    stars10Commit30: active().gte('github_stars', 10).gte('github_last_commit', daysAgo(30)),
+    stars10Commit90: active().gte('github_stars', 10).gte('github_last_commit', daysAgo(90)),
+    // "Quiet" is counted with lt(), never as total minus active: lt() skips a
+    // NULL commit date, so an undated server is not reported as abandoned.
+    stars10Quiet90: active().gte('github_stars', 10).lt('github_last_commit', daysAgo(90)),
+    stars10Quiet365: active().gte('github_stars', 10).lt('github_last_commit', daysAgo(365)),
+    stars10NoCommitDate: active().gte('github_stars', 10).is('github_last_commit', null),
+    stars100Commit90: active().gte('github_stars', 100).gte('github_last_commit', daysAgo(90)),
+    stars100Quiet90: active().gte('github_stars', 100).lt('github_last_commit', daysAgo(90)),
+    stars10WithAdvisories: active().gte('github_stars', 10).gt('cve_count', 0),
+    stars10WithAdvisoriesQuiet90: active().gte('github_stars', 10).gt('cve_count', 0).lt('github_last_commit', daysAgo(90)),
+    added30: active().gte('created_at', daysAgo(30)),
+    added30Stars10: active().gte('created_at', daysAgo(30)).gte('github_stars', 10),
+    withAdvisories: active().gt('cve_count', 0),
+    withAdvisoriesStars100: active().gt('cve_count', 0).gte('github_stars', 100),
+    openCritical: openAdvisories('critical'),
+    openHigh: openAdvisories('high'),
+    openMedium: openAdvisories('medium'),
+    openLow: openAdvisories('low'),
+  }
+  const keys = Object.keys(queries) as Array<keyof typeof queries>
+  const results = await Promise.all(keys.map(k => queries[k]))
+
+  const counts = {} as Record<keyof typeof queries, number>
+  keys.forEach((k, i) => {
+    const { count, error } = results[i]
+    // A failed count must not become a published zero.
+    if (error || count === null) throw new Error(`study count "${k}" failed: ${error?.message ?? 'no count returned'}`)
+    counts[k] = count
+  })
+
+  const { data: history, error: historyError } = await supabase
+    .from('daily_metrics')
+    .select('snapshot_date, total_servers')
+    // Newest first, then reversed: with ascending order the row cap would one
+    // day cut off the most recent months instead of the oldest.
+    .order('snapshot_date', { ascending: false })
+    .limit(1000)
+  if (historyError) throw new Error(`study history failed: ${historyError.message}`)
+
+  return {
+    ...counts,
+    history: (history || []).map(r => ({ date: String(r.snapshot_date), total: Number(r.total_servers) || 0 })).reverse(),
+  }
+}
+
 // ---------- CLI Flags ----------
 
 const securityOnly = process.argv.includes('--security-only')
+// --study: the monthly data study, and only that. Like alerts, it is planned in
+// its own mode so it never competes with the weekly for a slot.
+const studyOnly = process.argv.includes('--study')
 // The daily security workflow no longer calls the Anthropic API directly.
 // Instead it runs in two passes around the Claude Code GitHub Action (which
 // bills a Claude subscription via CLAUDE_CODE_OAUTH_TOKEN instead of metered
@@ -485,6 +428,7 @@ const securityOnly = process.argv.includes('--security-only')
 //               MDX file + update .meta.json. No model call.
 // The deterministic parts (slug, frontmatter, CVE bookkeeping) stay in TS; only
 // the prose generation moves to the subscription-backed action in between.
+const modeLabel = securityOnly ? 'security-only, ' : studyOnly ? 'study, ' : ''
 const prepareMode = process.argv.includes('--prepare')
 const finalizeMode = process.argv.includes('--finalize')
 // --render: plan exactly as the model-backed modes do, then fill each article
@@ -550,6 +494,23 @@ async function planArticles(meta: Meta): Promise<ArticlePlan[]> {
     return plans
   }
 
+  if (studyOnly) {
+    const sheet = pickStudy(await getStudyCounts(), today, meta.studyHistory, meta.lastStudyKey)
+    if (!sheet) {
+      console.log('  Data study: no study has anything new to say — skipping.')
+      return plans
+    }
+    // A chart spec that mayaCharts would refuse must stop the run here, not in
+    // a reader's browser.
+    for (const chart of sheet.charts) validateSpec(chart.spec as never)
+    plans.push({ type: 'data-study', data: { sheet }, prompt: buildStudyPrompt(sheet) })
+    return plans
+  }
+
+  // The weekly issue (once per week), or nothing. This used to fall through to
+  // a spotlight of the highest-scored new server, a trending list, an SEO guide
+  // or a category roundup whenever no server cleared the pick floor. Those were
+  // the posts nobody read: a week with no pick now publishes no post.
   // Priority 1: the weekly issue (once per week). The category key stays
   // 'weekly-roundup' — the blog index, post page and OG image all key off it.
   const hasRoundupThisWeek = meta.lastRoundupDate && daysBetween(meta.lastRoundupDate, today) < 6
@@ -564,104 +525,6 @@ async function planArticles(meta: Meta): Promise<ArticlePlan[]> {
     }
   }
 
-  // Priority 3: Server spotlight
-  if (plans.length < MAX_JOBS) {
-    const spotlight = await getHighestScoredNewServer(meta.lastSpotlightSlugs)
-    if (spotlight && spotlight.score_total > 30) {
-      plans.push({
-        type: 'server-spotlight',
-        data: { server: spotlight },
-        prompt: buildSpotlightPrompt(spotlight),
-      })
-    }
-  }
-
-  // Priority 4: Trending
-  if (plans.length < MAX_JOBS) {
-    const trending = await getTrendingServers()
-    if (trending.length >= 5) {
-      plans.push({
-        type: 'trending',
-        data: { trending },
-        prompt: buildTrendingPrompt(trending),
-      })
-    }
-  }
-
-  // Priority 5: SEO-targeted guide (alternates with category deep dives)
-  //
-  // Skipped in --render mode. Every other article type is a ranking or a
-  // breakdown — a shape a template fills honestly. SEO guides are tutorials and
-  // explainers ("how to build an MCP server"), which a template can only pad
-  // out; thin filler on a high-intent keyword is worse for the site than no
-  // article. Those topics stay queued in .meta.json for the model-backed path.
-  if (plans.length < MAX_JOBS && !renderMode) {
-    const unpublishedTopics = SEO_TOPICS.filter(t => !meta.publishedSeoTopics.includes(t.keyword))
-    if (unpublishedTopics.length > 0) {
-      // Pick the next unpublished topic in order
-      const topic = unpublishedTopics[0]
-      const seoData: Record<string, unknown> = {}
-
-      // Gather data based on what the topic needs
-      if (topic.dataNeeded === 'top-servers') {
-        const { data: topServers } = await supabase
-          .from('servers')
-          .select('slug, name, tagline, description, categories, github_stars, score_total, tools, score_security, score_maintenance, score_documentation, npm_weekly_downloads, transport, compatible_clients')
-          .eq('is_archived', false)
-          .gt('score_total', 0)
-          .order('score_total', { ascending: false })
-          .limit(15)
-        seoData.topServers = topServers || []
-        seoData.stats = await getEcosystemStats()
-      } else if (topic.dataNeeded === 'category' && topic.category) {
-        seoData.categoryServers = await getTopServersInCategory(topic.category)
-        seoData.stats = await getEcosystemStats()
-      } else if (topic.dataNeeded === 'ecosystem-stats') {
-        seoData.stats = await getEcosystemStats()
-        const { data: topServers } = await supabase
-          .from('servers')
-          .select('slug, name, tagline, categories, github_stars, score_total, tools, npm_weekly_downloads')
-          .eq('is_archived', false)
-          .order('score_total', { ascending: false })
-          .limit(10)
-        seoData.topServers = topServers || []
-      } else if (topic.dataNeeded === 'security') {
-        // Same adoption floor as the alert posts, capped to keep the prompt small.
-        seoData.alerts = (await getSecurityAlerts()).slice(0, ALERT_MAX_ADVISORIES)
-        seoData.stats = await getEcosystemStats()
-        const { data: secStats } = await supabase
-          .from('servers')
-          .select('slug, name, score_total, score_security, cve_count, has_authentication, has_tool_poisoning')
-          .eq('is_archived', false)
-          .gt('cve_count', 0)
-          .order('cve_count', { ascending: false })
-          .limit(10)
-        seoData.serversWithCVEs = secStats || []
-      }
-
-      plans.push({
-        type: 'seo-guide',
-        data: { topic, ...seoData },
-        prompt: buildSeoGuidePrompt(topic, seoData),
-      })
-    }
-  }
-
-  // Priority 6: Category deep dive (fallback)
-  if (plans.length < MAX_JOBS) {
-    const lastCategory = meta.lastCategoryDeepDive
-    const candidates = CATEGORIES.filter(c => c !== lastCategory)
-    const category = candidates[Math.floor(Math.random() * candidates.length)]
-    const servers = await getTopServersInCategory(category)
-    if (servers.length >= 3) {
-      plans.push({
-        type: 'category-deep-dive',
-        data: { category, servers },
-        prompt: buildCategoryDeepDivePrompt(category, servers),
-      })
-    }
-  }
-
   // Return at most MAX_JOBS
   return plans.slice(0, MAX_JOBS)
 }
@@ -672,24 +535,29 @@ function daysBetween(dateA: string, dateB: string): number {
 
 // ---------- Prompt Builders ----------
 
+// The voice every post is written in. The earlier prompt asked for a "sharp,
+// opinionated editor", em dashes and a closing "provocation", and got exactly
+// the prose readers have learned to skip.
+const VOICE = `VOICE:
+- Write as the person who runs MCPpedia, in the first person, to a developer who uses MCP servers. Plain words. Say what the data shows, what you think it means, and where you are unsure.
+- Open with the finding or the recommendation itself. No scene-setting, no "In this article".
+- Short paragraphs. One idea each.
+- State opinions as opinions ("I think", "I would"). Admit what the data cannot show.
+- No em dashes. No rhetorical questions. No "X isn't just Y, it's Z". No hype words (game-changer, revolution, exploding, unlock, supercharge). No bold for emphasis except a term being defined.
+- Do not end on a slogan. End on the one thing the reader should do or check.`
+
 const SYSTEM_PROMPT = `You are a senior technical editor for MCPpedia, a catalog of MCP (Model Context Protocol) servers.
 Write a blog post in MDX format (Markdown + JSX components). Do NOT include frontmatter — that's handled separately.
 
-VOICE & TONE:
-- Write like a sharp, opinionated editor — not a press release. Have a point of view.
-- Short paragraphs (2-3 sentences max). Let the text breathe.
-- Open with a hook that makes the reader care. No throat-clearing like "In this article..."
-- Use bold for emphasis on key phrases. Use em dashes for asides.
-- End with a strong closing line — a verdict, a call to action, or a provocation.
+${VOICE}
 
-CUSTOM COMPONENTS (use these to break up walls of text):
-- <PullQuote>A standout sentence that deserves emphasis</PullQuote> — use 1-2 per article for key insights
-- <Callout type="tip|info|warning|fire">Important aside or highlight</Callout> — use for stats, warnings, or key takeaways
-- <SectionLabel>Label text</SectionLabel> — centered divider label between major sections
+CUSTOM COMPONENTS (each one must carry information, never decoration):
+- <KeyFindings> with a short bullet list inside — place it once, directly after the opening paragraph: the three things a reader should leave with, each a full sentence with its number.
+- <Callout type="tip|info|warning|fire">Important aside</Callout> — for something the reader must act on. At most one per article.
 - <ScoreBreakdown><ScoreRow label="Security" points="30" description="..." />...</ScoreBreakdown> — for score analysis
 - <StatGrid><Stat value="150+" label="New Servers" detail="This week" />...</StatGrid> — for stat highlights
 - IMPORTANT: All component props must be strings (points="30" not points={30})
-- Use --- (horizontal rules) between major sections for visual breathing room
+- Do not use <PullQuote> or <SectionLabel>, and do not put horizontal rules between sections.
 
 FORMATTING RULES:
 - Every claim must be backed by the data provided. Do not invent features, stats, or capabilities.
@@ -701,7 +569,7 @@ FORMATTING RULES:
 
 Also return a JSON block at the very end of your response (after the article) with this exact format:
 \`\`\`json
-{"title": "Short punchy title under 80 chars", "description": "One sentence summary under 160 chars", "hook": "A provocative 1-2 sentence hook for social media sharing. Make it specific, surprising, or contrarian. Use real numbers. This is what people see on Twitter/LinkedIn — make them click."}
+{"title": "A plain title under 80 chars that states the finding or names the subject", "description": "One sentence summary under 160 chars", "hook": "One or two plain sentences for social sharing that state the most useful fact in the article, with its number. No teasing, no questions."}
 \`\`\``
 
 function buildWeeklyIssuePrompt(issue: WeeklyIssueData): string {
@@ -762,14 +630,61 @@ ${JSON.stringify(issue.finding, null, 2)}
 Write the article now.`
 }
 
-function buildSpotlightPrompt(server: Record<string, unknown>): string {
-  return `Write a SERVER SPOTLIGHT article (600-1000 words) about this MCP server.
+/**
+ * Data studies get their own instructions: the fact sheet is the whole source,
+ * and bots/lib/fact-check.ts enforces it after the writer is done.
+ */
+const STUDY_SYSTEM_PROMPT = `You are writing a data study for the MCPpedia blog. MCPpedia is a catalog of MCP (Model Context Protocol) servers.
+Write the post in MDX (Markdown plus the components below). Do NOT include frontmatter.
 
-SERVER DATA:
-${JSON.stringify(server, null, 2)}
+${VOICE}
 
-Write the article now. Cover: what the server does, its tools/capabilities, quality scores, and who would benefit from using it. Be specific about the tools available and link to the server page.`
+THE NUMBERS RULE — a script checks this and a draft that breaks it is not published:
+- Use only numbers that appear in the FACT SHEET. Copy them exactly, with thousands separators (80,183) and percentages as given (5.3%).
+- Never round, estimate or combine numbers. No "about 80,000", no "nearly half", no sums or differences you worked out. If the sheet does not state it, you cannot say it.
+- Write numbers above ten as digits, never as words.
+- A percentage must be a percentage in the sheet, and a plain number must be a plain number in the sheet. Never turn one into the other.
+- A threshold from the sheet's wording (90 days, 10 or more stars, 80 points) may be repeated only in the sheet's own words up to its unit (days, stars, points): write "100 or more stars", not "100 or more GitHub stars". It is not a result: never write it as a percentage or attach it to a different thing.
+- Whole numbers from 0 to 10 are free for ordinary counting, but not as a percentage, a ratio ("9 in 10", "9 of 10") or a multiple ("3x").
+- No URLs. Link only to pages on this site, by path.
+- Dates: only dates that appear in the sheet, written in full (4 December 2026).
+- The rule covers the title, description and hook too.
+
+STRUCTURE:
+1. One opening paragraph that answers the QUESTION with the headline number.
+2. <KeyFindings> containing a bullet list of three findings, each a full sentence with its number. Exactly one <KeyFindings> block.
+3. Two to four "## " sections. Each makes one point from the facts and says what it means for someone choosing or running an MCP server.
+4. Place every chart from the sheet once, where it supports the text, as <Chart id="chart-id" /> on its own line. You may only reference chart ids listed in the sheet. Never describe a chart spec.
+5. A closing "## " section on what a reader should do with this.
+
+DO NOT:
+- Write a method, sources or limitations section. One is appended automatically from the sheet. You may mention a limit in passing where it changes how a number should be read.
+- Name any individual server, company or person. The sheet has none.
+- Use curly braces, HTML tags, images, tables of numbers you assembled, or any component other than <KeyFindings>, <Chart> and <Callout type="info|warning">.
+
+Length: 500 to 800 words.
+
+End with a JSON block in exactly this format:
+\`\`\`json
+{"title": "A plain title under 80 chars that states the finding", "description": "One sentence summary under 160 chars", "hook": "One or two plain sentences stating the most useful fact, with its number."}
+\`\`\``
+
+function buildStudyPrompt(sheet: FactSheet): string {
+  return `QUESTION: ${sheet.question}
+
+FACT SHEET (counted on ${sheet.asOf}; these are the only numbers you may use):
+${sheet.facts.map(f => `- ${f.value.toLocaleString('en-US')}${f.unit === 'percent' ? '%' : ''} — ${f.label}`).join('\n')}
+
+CHARTS (place each once with <Chart id="..." />):
+${sheet.charts.map(c => `- id "${c.id}" (${c.title}): ${c.caption}`).join('\n')}
+
+LIMITS OF THIS DATA (appended to the post automatically; let them temper your claims):
+${sheet.limits.map(l => `- ${l}`).join('\n')}
+
+Write the article now.`
 }
+
+const systemPromptFor = (type: ArticlePlan['type']) => (type === 'data-study' ? STUDY_SYSTEM_PROMPT : SYSTEM_PROMPT)
 
 function buildSecurityAlertPrompt(alerts: unknown[]): string {
   return `Write a SECURITY ALERT article (400-600 words) about recent security advisories affecting MCP servers.
@@ -780,59 +695,11 @@ ${JSON.stringify(alerts, null, 2)}
 Write the article now. For each advisory, explain the severity, what's affected, and what users should do. Link to affected server pages on MCPpedia.`
 }
 
-function buildTrendingPrompt(trending: unknown[]): string {
-  return `Write a TRENDING article (600-1000 words) about the MCP servers gaining the most stars this week.
-
-TRENDING SERVERS:
-${JSON.stringify(trending.slice(0, 10), null, 2)}
-
-Write the article now. Analyze what these servers have in common, why they might be gaining attention, and highlight the top 5 with specific details.`
-}
-
-function buildCategoryDeepDivePrompt(category: string, servers: unknown[]): string {
-  return `Write a CATEGORY DEEP DIVE article (800-1200 words) about MCP servers in the "${category}" category.
-
-TOP SERVERS IN THIS CATEGORY:
-${JSON.stringify(servers, null, 2)}
-
-Write the article now. Give an overview of the category, compare the top servers (scores, tools, maintenance), and recommend which to use for different needs. Be opinionated — pick clear winners where the data supports it.`
-}
-
-function buildSeoGuidePrompt(topic: typeof SEO_TOPICS[number], data: Record<string, unknown>): string {
-  const dataSection = Object.entries(data)
-    .map(([key, val]) => `${key.toUpperCase()}:\n${JSON.stringify(val, null, 2)}`)
-    .join('\n\n')
-
-  return `Write an SEO-OPTIMIZED article (1000-1500 words) targeting the search query: "${topic.keyword}"
-
-TITLE (use this exact title): ${topic.title}
-ARTICLE INTENT: ${topic.intent}
-ANGLE: ${topic.angle}
-
-REAL DATA FROM MCPPEDIA:
-${dataSection}
-
-IMPORTANT SEO RULES:
-- Use the target keyword "${topic.keyword}" naturally in the first paragraph and 2-3 more times throughout.
-- Include related keywords naturally (MCP, Model Context Protocol, Claude, AI tools, etc.)
-- Use ## headings that include search-relevant terms.
-- Open with a paragraph that directly answers the search query — this is what Google shows as a snippet.
-- Include specific numbers and data from the provided data.
-- Link to MCPpedia server pages: [ServerName](/s/server-slug)
-- Link to MCPpedia features: [scoring methodology](/methodology), [server browser](/servers), [comparison tool](/compare)
-- End with a clear call to action pointing readers to MCPpedia.
-- This article needs to be SUBSTANTIALLY more useful than what competitors offer. Go deep.
-
-Write the article now.`
-}
-
-// ---------- Article Generation ----------
-
 async function generateArticle(plan: ArticlePlan): Promise<{ slug: string; content: string; featuredServers: string[] } | null> {
   const model = modelForType(plan.type)
   console.log(`  Generating ${plan.type} article (${model})...`)
 
-  const response = await callClaude(SYSTEM_PROMPT, plan.prompt, model)
+  const response = await callClaude(systemPromptFor(plan.type), plan.prompt, model)
   return buildArticleFromResponse(response, plan)
 }
 
@@ -859,15 +726,26 @@ function buildArticleFromResponse(
     hook = (typeof parsed.hook === 'string' && parsed.hook) || ''
   }
 
-  // For SEO guides, prefer the pre-defined SEO title for consistency
-  if (plan.type === 'seo-guide' && plan.data.topic) {
-    const topic = plan.data.topic as typeof SEO_TOPICS[number]
-    title = topic.title
-  }
-
   if (articleBody.length < 200) {
     console.error('  Article too short, skipping')
     return null
+  }
+
+  // A data study is published only if every number in it is in its fact sheet.
+  // There is no fallback: a draft that fails is dropped and the run goes red.
+  let body = articleBody
+  let chartsLine: string[] = []
+  if (plan.type === 'data-study') {
+    const sheet = plan.data.sheet as FactSheet
+    const check = factCheck(articleBody, sheet, [title, description, hook])
+    if (!check.ok) {
+      console.error(`  Fact check failed, not publishing:\n   - ${check.errors.join('\n   - ')}`)
+      return null
+    }
+    body = `${articleBody}\n\n${renderMethod(sheet)}`
+    const charts = Object.fromEntries(sheet.charts.map(c => [c.id, { title: c.title, caption: c.caption, spec: c.spec }]))
+    // JSON is valid YAML, so the specs ride in frontmatter on one line.
+    chartsLine = [`charts: ${JSON.stringify(charts)}`]
   }
 
   // Extract featured server slugs from data
@@ -877,18 +755,23 @@ function buildArticleFromResponse(
 
   const frontmatter = [
     '---',
-    `title: "${title.replace(/"/g, '\\"')}"`,
-    `description: "${description.replace(/"/g, '\\"')}"`,
-    `hook: "${hook.replace(/"/g, '\\"')}"`,
+    // JSON.stringify, not a hand-rolled quote escape: a JSON string is a valid
+    // YAML double-quoted scalar, and it also escapes the backslash and newline
+    // that a model-written title could use to break out of the value.
+    `title: ${JSON.stringify(title)}`,
+    `description: ${JSON.stringify(description)}`,
+    `hook: ${JSON.stringify(hook)}`,
     `date: "${todayStr()}"`,
     `tags: ${JSON.stringify(getTagsForType(plan.type))}`,
-    `category: "${plan.type === 'seo-guide' ? 'category-deep-dive' : plan.type}"`,
+    // The site has no data-study category; "Deep Dive" is the closest label.
+    `category: "${plan.type === 'data-study' ? 'category-deep-dive' : plan.type}"`,
     `featuredServers: ${JSON.stringify(featuredServers.slice(0, 10))}`,
+    ...chartsLine,
     '---',
     '',
   ].join('\n')
 
-  return { slug, content: frontmatter + articleBody + '\n', featuredServers }
+  return { slug, content: frontmatter + body + '\n', featuredServers }
 }
 
 function extractServerSlugs(data: Record<string, unknown>): string[] {
@@ -911,11 +794,8 @@ function extractServerSlugs(data: Record<string, unknown>): string[] {
 function getTagsForType(type: string): string[] {
   const tagMap: Record<string, string[]> = {
     'weekly-roundup': ['weekly', 'server-pick', 'security'],
-    'server-spotlight': ['spotlight', 'review'],
     'security-alert': ['security', 'cve', 'advisory'],
-    'trending': ['trending', 'stars', 'popular'],
-    'category-deep-dive': ['deep-dive', 'comparison', 'guide'],
-    'seo-guide': ['guide', 'tutorial', 'how-to', 'seo'],
+    'data-study': ['ecosystem', 'data', 'analysis'],
   }
   return tagMap[type] || ['mcp']
 }
@@ -946,20 +826,10 @@ function writeArticleAndUpdateMeta(
     const finding = plan.data.finding as Finding | null | undefined
     if (finding?.key) meta.lastFindingKey = finding.key
   }
-  if (plan.type === 'server-spotlight' && result.featuredServers.length > 0) {
-    meta.lastSpotlightSlugs = [
-      ...result.featuredServers.slice(0, 3),
-      ...meta.lastSpotlightSlugs.slice(0, 7),
-    ]
-  }
-  if (plan.type === 'category-deep-dive') {
-    meta.lastCategoryDeepDive = (plan.data.category as string) || null
-    meta.lastCategoryDeepDiveDate = todayStr()
-  }
-  if (plan.type === 'seo-guide' && plan.data.topic) {
-    const topic = plan.data.topic as typeof SEO_TOPICS[number]
-    meta.publishedSeoTopics = [...(meta.publishedSeoTopics || []), topic.keyword]
-    meta.lastSeoTopicIndex = SEO_TOPICS.findIndex(t => t.keyword === topic.keyword)
+  if (plan.type === 'data-study') {
+    const sheet = plan.data.sheet as FactSheet
+    meta.lastStudyKey = sheet.key
+    meta.studyHistory = { ...meta.studyHistory, [sheet.key]: { date: todayStr(), headline: sheet.headline } }
   }
   if (plan.type === 'security-alert') {
     const covered = (plan.data.alerts as Array<{ id: string; cve_id?: string | null }>) || []
@@ -985,7 +855,7 @@ function writeArticleAndUpdateMeta(
 function writeJobPrompt(i: number, plan: ArticlePlan) {
   const relOutput = path.relative(process.cwd(), outputPath(i))
   const combined = [
-    SYSTEM_PROMPT,
+    systemPromptFor(plan.type),
     '',
     '========================================',
     '',
@@ -1005,7 +875,7 @@ function writeJobPrompt(i: number, plan: ArticlePlan) {
  * Claude Code action. No model call happens here.
  */
 async function runPrepare() {
-  console.log(`=== MCPpedia Blog Generator (${securityOnly ? 'security-only, ' : ''}prepare) ===`)
+  console.log(`=== MCPpedia Blog Generator (${modeLabel}prepare) ===`)
   console.log(new Date().toISOString())
 
   fs.mkdirSync(WORK_DIR, { recursive: true })
@@ -1038,7 +908,7 @@ async function runPrepare() {
  * Fails the job only if nothing at all was produced.
  */
 async function runFinalize() {
-  console.log(`=== MCPpedia Blog Generator (${securityOnly ? 'security-only, ' : ''}finalize) ===`)
+  console.log(`=== MCPpedia Blog Generator (${modeLabel}finalize) ===`)
   console.log(new Date().toISOString())
 
   const run = await BotRun.start('generate-blog')
@@ -1112,7 +982,7 @@ async function runFinalize() {
  * same code that shipped every previous post.
  */
 async function runRender() {
-  console.log(`=== MCPpedia Blog Generator (${securityOnly ? 'security-only, ' : ''}render) ===`)
+  console.log(`=== MCPpedia Blog Generator (${modeLabel}render) ===`)
   console.log(new Date().toISOString())
 
   const run = await BotRun.start('generate-blog')
@@ -1200,7 +1070,7 @@ async function main() {
 
 /** Full generation path: plan, call the Anthropic API directly, write + commit. */
 async function runFull() {
-  console.log(`=== MCPpedia Blog Generator${securityOnly ? ' (security-only)' : ''} ===`)
+  console.log(`=== MCPpedia Blog Generator${securityOnly ? ' (security-only)' : studyOnly ? ' (study)' : ''} ===`)
   console.log(new Date().toISOString())
 
   const run = await BotRun.start('generate-blog')
