@@ -109,6 +109,10 @@ jobs:
         # silently reorders DDL against a schema that was built in filename
         # order. If push refuses a migration because an older one landed after
         # it, that is a real conflict to resolve by hand, not to force past.
-        run: supabase db push --db-url "$SUPABASE_DB_URL"
+        #
+        # --yes: since the CLI release that broke the 2026-12-04 run, `db push`
+        # asks for confirmation and exits 1 without a terminal ("Re-run with
+        # --yes to confirm"). The dry run on the PR is the review step.
+        run: supabase db push --yes --db-url "$SUPABASE_DB_URL"
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
