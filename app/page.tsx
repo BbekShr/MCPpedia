@@ -31,6 +31,7 @@ import Advisories, { type HomeAdvisory } from '@/components/home/Advisories'
 import CategoriesGrid from '@/components/home/CategoriesGrid'
 import ScoringExplainer from '@/components/home/ScoringExplainer'
 import GetInvolved from '@/components/home/GetInvolved'
+import SponsoredSlot from '@/components/SponsoredSlot'
 import { rankByOwnDownloads } from '@/lib/npm-ownership'
 
 // Skip prerender at build time — home_stats can hit Postgres statement
@@ -428,6 +429,9 @@ export default async function HomePage() {
           <Featured servers={featured} />
         </RevealOnScroll>
       )}
+
+      {/* Between the lists, never inside one. Renders nothing when unbooked. */}
+      <SponsoredSlot className="max-w-[1200px] mx-auto px-4 md:px-6 pt-10" />
 
       {trending.length > 0 && (
         <RevealOnScroll>
