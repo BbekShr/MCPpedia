@@ -562,6 +562,12 @@ export default function AdminPage() {
           <p className="text-xs text-text-muted">Signed in as @{username || user.email} ({role})</p>
         </div>
         <Link
+          href="/admin/sponsorships"
+          className="ml-auto mr-2 text-sm text-accent hover:text-accent-hover border border-border rounded-md px-3 py-1.5 transition-colors duration-150"
+        >
+          Sponsorships
+        </Link>
+        <Link
           href="/analytics"
           className="text-sm text-accent hover:text-accent-hover border border-border rounded-md px-3 py-1.5 transition-colors duration-150"
         >

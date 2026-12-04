@@ -14,6 +14,7 @@ import type { Server } from '@/lib/types'
 import type { Category } from '@/lib/constants'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import SponsoredSlot from '@/components/SponsoredSlot'
 
 export const revalidate = 604800 // 7d
 
@@ -290,6 +291,8 @@ export default async function CategoryPage({
           ]}
         />
       )}
+
+      <SponsoredSlot category={category} className="mb-6" />
 
       {/* Filters */}
       <div className="mb-6">
