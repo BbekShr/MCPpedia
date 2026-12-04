@@ -16,6 +16,7 @@ import { BotRun } from './lib/bot-run'
 import { searchRepos, searchReposPaginated, type GitHubRepo } from './lib/github'
 import { categorize, inferAuthorType, inferCompatibleClients, inferPricing } from './lib/categorize'
 import { humanizeServerName } from '../lib/server-name'
+import { FALSE_POSITIVE_KEYWORDS, MCP_KEYWORDS, isLikelyMcpPackage } from './lib/mcp-admission'
 
 const supabase = createAdminClient('bot-discover')
 
@@ -320,18 +321,6 @@ async function discoverFromPyPI(): Promise<PyPIResult[]> {
 
 // ---- Quality filters ----
 
-const MCP_KEYWORDS = [
-  'mcp', 'model context protocol', 'modelcontextprotocol',
-  'mcp server', 'mcp-server', 'mcp_server',
-  'mcp tool', 'mcp plugin', 'fastmcp',
-]
-
-const FALSE_POSITIVE_KEYWORDS = [
-  'minecraft', 'minecraft server', 'multicraft',
-  'media control protocol', 'master control program',
-  'micro channel', 'mobile content provider',
-]
-
 function isLikelyMcpServer(repo: GitHubRepo): boolean {
   // Skip forks — they're duplicates of the original
   if (repo.fork) return false
@@ -359,18 +348,6 @@ function isLikelyMcpServer(repo: GitHubRepo): boolean {
   }
 
   return true
-}
-
-function isLikelyMcpNpmPackage(name: string, description: string | null): boolean {
-  const lower = `${name} ${description || ''}`.toLowerCase()
-  if (FALSE_POSITIVE_KEYWORDS.some(kw => lower.includes(kw))) return false
-  return MCP_KEYWORDS.some(kw => lower.includes(kw))
-}
-
-function isLikelyMcpPyPIPackage(name: string, summary: string | null): boolean {
-  const lower = `${name} ${summary || ''}`.toLowerCase()
-  if (FALSE_POSITIVE_KEYWORDS.some(kw => lower.includes(kw))) return false
-  return MCP_KEYWORDS.some(kw => lower.includes(kw))
 }
 
 // ---- Insertion helpers ----
@@ -426,6 +403,9 @@ async function insertFromNpm(
   existingSlugs: Set<string>,
   existingNpmPkgs: Set<string>
 ) {
+  // Enforced here as well as in main(): this insert ran unfiltered once, and
+  // that is where the Babel plugins came from. See bots/lib/mcp-admission.ts.
+  if (!isLikelyMcpPackage(pkg.name, pkg.description || null)) return false
   if (existingNpmPkgs.has(pkg.name)) return false
 
   const slug = slugify(pkg.name)
@@ -470,6 +450,7 @@ async function insertFromPyPI(
   existingSlugs: Set<string>,
   existingPipPkgs: Set<string>
 ) {
+  if (!isLikelyMcpPackage(pkg.name, pkg.summary || null)) return false
   if (existingPipPkgs.has(pkg.name)) return false
 
   const slug = slugify(pkg.name)
@@ -542,7 +523,7 @@ async function main() {
 
     // 2. npm discovery
     const npmPkgs = await discoverFromNpm()
-    const qualityNpm = npmPkgs.filter(p => isLikelyMcpNpmPackage(p.name, p.description || null))
+    const qualityNpm = npmPkgs.filter(p => isLikelyMcpPackage(p.name, p.description || null))
     const newNpmPkgs = qualityNpm.filter(p => !existingNpmPkgs.has(p.name))
     console.log(`\n${npmPkgs.length} total → ${qualityNpm.length} passed quality filter → ${newNpmPkgs.length} new`)
 
@@ -554,7 +535,7 @@ async function main() {
 
     // 3. PyPI discovery
     const pypiPkgs = await discoverFromPyPI()
-    const qualityPypi = pypiPkgs.filter(p => isLikelyMcpPyPIPackage(p.name, p.summary || null))
+    const qualityPypi = pypiPkgs.filter(p => isLikelyMcpPackage(p.name, p.summary || null))
     const newPypiPkgs = qualityPypi.filter(p => !existingPipPkgs.has(p.name))
     console.log(`\n${pypiPkgs.length} total → ${qualityPypi.length} passed quality filter → ${newPypiPkgs.length} new`)
 
