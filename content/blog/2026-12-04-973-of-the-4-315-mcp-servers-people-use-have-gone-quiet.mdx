@@ -1,0 +1,70 @@
+---
+title: "973 of the 4,315 MCP servers people use have gone quiet"
+description: "A count of the MCPpedia catalog: of the servers with 10 or more GitHub stars, how many still get commits and how many do not."
+hook: "22.5% of MCP servers with 10 or more GitHub stars have had no commit for more than 90 days. 8 of them also carry a recorded security advisory."
+date: "2026-12-04"
+tags: ["ecosystem","data","analysis"]
+category: "category-deep-dive"
+featuredServers: []
+charts: {"last-commit":{"title":"Last commit, servers with 10 or more stars","caption":"Servers with 10 or more GitHub stars, by how long ago the repository last had a commit.","spec":{"type":"bar","horizontal":true,"x":"age","y":"servers","titles":{"servers":"Servers"},"labels":true,"data":[{"age":"Last 30 days","servers":2711},{"age":"31 to 90 days","servers":631},{"age":"91 to 365 days","servers":638},{"age":"Over a year, or unknown","servers":335}]}},"active-share":{"title":"Share with a commit in the last 90 days","caption":"The share of servers whose repository had a commit in the last 90 days, at two levels of adoption.","spec":{"type":"bar","horizontal":true,"x":"group","y":"share","titles":{"share":"Active in the last 90 days"},"labels":true,"format":{"share":"{value}%"},"yDomain":[0,100],"data":[{"group":"10 or more stars","share":77.5},{"group":"100 or more stars","share":83.2}]}}}
+---
+Of the 4,315 MCP servers in the MCPpedia catalog with 10 or more GitHub stars, 973 have had no commit for more than 90 days. That is 22.5% of the servers people appear to use. I run MCPpedia, and I counted this because a server you installed in the spring keeps running in your agent whether or not anyone still looks after it.
+
+<KeyFindings>
+
+- 2,711 of the 4,315 servers with 10 or more stars, or 62.8%, had a commit in the last 30 days.
+- 973 of them, or 22.5%, have had no commit for more than 90 days, and 335 of those have been quiet for more than 365 days.
+- 8 servers with 10 or more stars have a recorded security advisory and no commit for more than 90 days.
+
+</KeyFindings>
+
+## Most of the servers people use are still being worked on
+
+I expected this number to be worse. Open source projects are often published once and then left, and I assumed the same would be true of MCP servers. Among the servers that found an audience, it mostly is not.
+
+<Chart id="last-commit" />
+
+2,711 servers had a commit in the last 30 days, and another 631 had their last commit 31 to 90 days ago. Together that is 77.5% of the servers with 10 or more stars. In simple words, if a server has any real adoption, the odds are good that someone is still maintaining it.
+
+The rest splits into two groups. 638 servers had their last commit 91 to 365 days ago, and 335 have had nothing for more than 365 days. I would treat those two groups differently. A server that went quiet a few months ago may be between releases. A server with no commit for more than 365 days has most likely been left as it is.
+
+## More adoption goes with more maintenance
+
+The pattern gets stronger as the star count goes up.
+
+<Chart id="active-share" />
+
+There are 1,582 servers with 100 or more stars, and 1,316 of them had a commit in the last 90 days. That is 83.2%, against 77.5% for servers with 10 or more stars.
+
+The number I find more useful is the other side of it. 266 servers with 100 or more stars have had no commit for more than 90 days. These are the servers people install on reputation, because a high star count looks like a safe choice. A star count does not go down when the maintainer moves on, so it tells you that a server was popular at some point and nothing about whether it is looked after today.
+
+## Quiet matters most when something needs fixing
+
+A quiet repository is not always a problem. A small server that wraps one API and does it correctly may simply be finished, and I do not think every server needs a commit each month.
+
+It becomes a problem when there is something to fix. 36 servers with 10 or more stars carry at least one recorded advisory. 8 of them have had no commit for more than 90 days, which is 22.2% of that group.
+
+8 is a small number, and I have not checked each advisory to see whether a fixed release already exists. I still think it is the group to worry about first, because an advisory needs someone to ship a fix, and a repository with no activity for months is the least likely place for that to happen.
+
+<Callout type="info">This count cannot see hosted servers with no repository on record. They have no commit history to read, so none of them appear in any number in this post.</Callout>
+
+## What to do with this
+
+Check the last commit date before you install a server, and check it again for the servers you already run. A server's page on MCPpedia shows it together with the health status.
+
+If a server you depend on has been quiet for more than 90 days, I would look at what it does before deciding anything. If it is small and does one thing, it is probably fine. If it handles credentials, reaches the network, or has a recorded advisory, I would look for a maintained alternative or a fork that is still active.
+
+The full data is open at [mcppedia.org/analytics](/analytics), and I would like to hear where these numbers disagree with what you see.
+
+<Method asOf="2026-12-04">
+
+Counted from the MCPpedia catalog, which syncs the official MCP registry on a schedule. Each figure is a single count query over servers that are not archived. "Last commit" is the last-push date GitHub reports for the linked repository.
+
+- All counts exclude archived entries.
+- Star counts belong to a whole repository. When an MCP server is one part of a larger project, the stars are for the project.
+- Some star counts are attached to the wrong repository, so star figures are an upper bound on adoption.
+- A quiet repository is not always an abandoned one. A small server that does one thing may simply be finished.
+- The commit date is for the whole repository, so a busy monorepo can hide a server nobody has touched.
+- The last-push date counts a push to any branch, and the catalog refreshes it in rotation, so a date can lag by a few days.
+
+</Method>

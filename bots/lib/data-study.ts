@@ -60,6 +60,12 @@ export interface StudyCounts {
   stars10Commit30: number
   stars10Commit90: number
   stars10Commit365: number
+  /** Of servers with 10+ stars: no last-commit date on record at all. */
+  stars10NoCommitDate: number
+  stars100Commit90: number
+  /** Of servers with 10+ stars: at least one recorded advisory. */
+  stars10WithAdvisories: number
+  stars10WithAdvisoriesCommit90: number
   added30: number
   added30Stars10: number
   withAdvisories: number
@@ -204,11 +210,13 @@ const scoreGap: Builder = (c, asOf) => {
 const maintenance: Builder = (c, asOf) => {
   if (c.stars10 === 0) return null
   const quiet365 = c.stars10 - c.stars10Commit365
+  const quiet90 = c.stars10 - c.stars10Commit90
+  const quietWithAdvisories = c.stars10WithAdvisories - c.stars10WithAdvisoriesCommit90
   return {
     key: 'maintenance',
     question: 'Of the MCP servers people use, how many are still maintained?',
     asOf,
-    headline: c.stars10 - c.stars10Commit90,
+    headline: quiet90,
     facts: [
       count('stars-10', 'servers with 10 or more stars', c.stars10),
       count('commit-30', 'of those, servers with a commit in the last 30 days', c.stars10Commit30),
@@ -218,6 +226,15 @@ const maintenance: Builder = (c, asOf) => {
       count('quiet-90', 'of those, servers with no commit for more than 90 days, or no commit date on record', c.stars10 - c.stars10Commit90),
       share('quiet-90-share', 'share of the 10-star servers with no commit for more than 90 days', c.stars10 - c.stars10Commit90, c.stars10),
       count('quiet-365', 'of those, servers with no commit for more than 365 days, or no commit date on record', quiet365),
+      count('no-date', 'servers with 10 or more stars that have no commit date on record (counted as quiet above)', c.stars10NoCommitDate),
+      share('commit-90-share', 'share of the 10-star servers with a commit in the last 90 days', c.stars10Commit90, c.stars10),
+      count('stars-100', 'servers with 100 or more stars', c.stars100),
+      count('stars-100-commit-90', 'servers with 100 or more stars and a commit in the last 90 days', c.stars100Commit90),
+      share('stars-100-commit-90-share', 'share of the 100-star servers with a commit in the last 90 days', c.stars100Commit90, c.stars100),
+      count('stars-100-quiet-90', 'servers with 100 or more stars and no commit for more than 90 days', c.stars100 - c.stars100Commit90),
+      count('stars-10-advisories', 'servers with 10 or more stars that carry at least one recorded advisory', c.stars10WithAdvisories),
+      count('quiet-advisories', 'servers with 10 or more stars, a recorded advisory, and no commit for more than 90 days', quietWithAdvisories),
+      share('quiet-advisories-share', 'share of the 10-star servers with an advisory that have had no commit for more than 90 days', quietWithAdvisories, c.stars10WithAdvisories),
     ],
     charts: [
       bar('last-commit', 'Last commit, servers with 10 or more stars', 'Servers with 10 or more GitHub stars, by how long ago the repository last had a commit.', 'age', 'servers', 'Servers', [
@@ -226,9 +243,22 @@ const maintenance: Builder = (c, asOf) => {
         { age: '91 to 365 days', servers: c.stars10Commit365 - c.stars10Commit90 },
         { age: 'Over a year, or unknown', servers: quiet365 },
       ]),
+      {
+        id: 'active-share',
+        title: 'Share with a commit in the last 90 days',
+        caption: 'The share of servers whose repository had a commit in the last 90 days, at two levels of adoption.',
+        spec: {
+          type: 'bar', horizontal: true, x: 'group', y: 'share', titles: { share: 'Active in the last 90 days' }, labels: true,
+          format: { share: '{value}%' }, yDomain: [0, 100],
+          data: [
+            { group: '10 or more stars', share: pct(c.stars10Commit90, c.stars10) },
+            { group: '100 or more stars', share: pct(c.stars100Commit90, c.stars100) },
+          ],
+        },
+      },
     ],
-    method: `${METHOD} The last commit date is the one GitHub reports for the linked repository.`,
-    limits: [...SHARED_LIMITS, 'A quiet repository is not always an abandoned one. A small server that does one thing may simply be finished.', 'The commit date is for the whole repository, so a busy monorepo can hide a server nobody has touched.'],
+    method: `${METHOD} "Last commit" is the last-push date GitHub reports for the linked repository.`,
+    limits: [...SHARED_LIMITS, 'A quiet repository is not always an abandoned one. A small server that does one thing may simply be finished.', 'The commit date is for the whole repository, so a busy monorepo can hide a server nobody has touched.', 'The last-push date counts a push to any branch, and the catalog refreshes it in rotation, so a date can lag by a few days.'],
   }
 }
 

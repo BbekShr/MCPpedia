@@ -218,5 +218,14 @@
     "CVE-2026-50023",
     "CVE-2026-48746",
     "CVE-2026-41523"
-  ]
+  ],
+  "weeklyPickSlugs": [],
+  "lastFindingKey": null,
+  "lastStudyKey": "maintenance",
+  "studyHistory": {
+    "maintenance": {
+      "date": "2026-12-04",
+      "headline": 973
+    }
+  }
 }
