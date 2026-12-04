@@ -58,6 +58,8 @@ describe('parseServerCard', () => {
     expect(parseServerCard({ authentication: { type: 'oauth2' } }).authRequired).toBe(true)
     expect(parseServerCard({ authentication: { required: false, schemes: ['oauth2'] } }).authRequired).toBeNull()
     expect(parseServerCard({ toolCount: 12 })).toEqual({ tools: [], authRequired: null })
+    expect(parseServerCard({ authentication: { type: 'none' } }).authRequired).toBeNull()
+    expect(parseServerCard({ authentication: { schemes: [] } }).authRequired).toBeNull()
   })
 })
 
@@ -106,6 +108,12 @@ describe('probeRemote', () => {
 
   it('reports no evidence when nothing answers usefully', async () => {
     const { impl } = fakeFetch({})
+    expect(await probeRemote('https://example.com/mcp', impl)).toEqual({ tools: [], toolsSource: null, authRequired: null })
+  })
+
+  it('ignores a body over the size cap instead of buffering it', async () => {
+    const big = new Uint8Array(11_000_000)
+    const { impl } = fakeFetch({ card: () => new Response(big, { status: 200 }) })
     expect(await probeRemote('https://example.com/mcp', impl)).toEqual({ tools: [], toolsSource: null, authRequired: null })
   })
 

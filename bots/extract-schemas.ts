@@ -191,13 +191,14 @@ async function main() {
   for (const server of servers) {
     // One bad README/API response must not abort the whole batch — without this
     // the remaining servers of the 200-row batch are dropped for the day.
+    // Declared outside the try so an auth signal survives a README failure.
+    const remoteUpdates: Record<string, unknown> = {}
     try {
       console.log(`  Processing ${server.slug}...`)
 
       // A hosted server is asked directly first: its own tool list beats
       // anything read out of a README, and a 401 is the only reliable sign
       // that it needs OAuth (the registry has no field for that).
-      const remoteUpdates: Record<string, unknown> = {}
       if (server.remote_url) {
         const probe = await probeRemote(server.remote_url)
         if (probe.authRequired && !server.has_authentication) {
@@ -259,7 +260,7 @@ async function main() {
       failed++
       // Stamp failures too, otherwise a row that throws on every run holds the
       // head of the queue forever.
-      await markAttempted(server.id)
+      await markAttempted(server.id, remoteUpdates)
     }
 
     // Rate limit

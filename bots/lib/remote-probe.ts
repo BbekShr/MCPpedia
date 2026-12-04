@@ -65,10 +65,14 @@ export function normalizeTools(raw: unknown): ProbedTool[] {
 export function parseServerCard(card: unknown): Evidence {
   if (!isRecord(card)) return { tools: [], authRequired: null }
   const auth = card.authentication
+  // `required` decides when present. Without it, a named scheme counts as a
+  // requirement, but `type: "none"` and an empty `schemes` list say the opposite.
+  const declaresScheme = isRecord(auth) && (
+    (typeof auth.type === 'string' && auth.type.toLowerCase() !== 'none') ||
+    (Array.isArray(auth.schemes) && auth.schemes.length > 0)
+  )
   const authRequired =
-    isRecord(auth) && (auth.required === true || (auth.required === undefined && (typeof auth.type === 'string' || Array.isArray(auth.schemes))))
-      ? true
-      : null
+    isRecord(auth) && (auth.required === true || (auth.required === undefined && declaresScheme)) ? true : null
   return { tools: normalizeTools(card.tools), authRequired }
 }
 
@@ -88,9 +92,23 @@ export function parseRpcBody(body: string): unknown {
   return null
 }
 
+/** The body as text, or '' once it passes the cap: stops reading instead of buffering it all. */
 async function readCapped(res: Response): Promise<string> {
-  const text = await res.text()
-  return text.length > MAX_BODY_BYTES ? '' : text
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => {})
+      return ''
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString('utf8')
 }
 
 function cardUrl(remoteUrl: string): string | null {
