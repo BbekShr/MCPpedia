@@ -40,6 +40,12 @@ describe('buildServerSummary', () => {
     expect(buildServerSummary({ ...full, requires_api_key: true })).toContain('requires an API key')
   })
 
+  it('does not say "no API key" for a server behind OAuth', () => {
+    const summary = buildServerSummary({ ...full, requires_api_key: false, has_authentication: true })
+    expect(summary).toContain('requires authentication to connect')
+    expect(summary).not.toContain('requires no API key')
+  })
+
   it('lists multiple transports readably', () => {
     expect(buildServerSummary({ ...full, transport: ['stdio', 'sse', 'http'] })).toContain(
       'over stdio, sse and http',

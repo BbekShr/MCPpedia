@@ -59,10 +59,10 @@ async function main() {
     console.log('=== MCPpedia Broken Link Checker ===')
     console.log(new Date().toISOString())
 
-    const servers = await fetchAllRows<{ id: string; slug: string; github_url: string }>(
+    const servers = await fetchAllRows<{ id: string; slug: string; github_url: string; remote_url: string | null }>(
       supabase
         .from('servers')
-        .select('id, slug, github_url')
+        .select('id, slug, github_url, remote_url')
         .not('github_url', 'is', null)
         .eq('is_archived', false)
         .order('id')
@@ -74,6 +74,7 @@ async function main() {
     let ok = 0
     let broken = 0
     let errors = 0
+    let hostedNoRepo = 0
 
     for (const server of servers) {
       const parsed = parseGitHubUrl(server.github_url)
@@ -83,6 +84,12 @@ async function main() {
 
       if (status === 'ok') {
         ok++
+      } else if (status === 'not_found' && server.remote_url) {
+        // A hosted server is reached at its endpoint, not its repo. A private
+        // source repo also 404s here, so a missing repo says nothing about
+        // whether the server works (#206).
+        console.log(`  ~ repo 404 but hosted, not archiving: ${server.slug} → ${server.github_url}`)
+        hostedNoRepo++
       } else if (status === 'not_found') {
         console.log(`  ✗ BROKEN: ${server.slug} → ${server.github_url}`)
         await supabase.from('servers').update({
@@ -98,8 +105,8 @@ async function main() {
       await new Promise(r => setTimeout(r, 100))
     }
 
-    console.log(`\nDone. OK: ${ok}, Broken: ${broken}, Errors: ${errors}`)
-    run.setSummary({ ok, broken, errors })
+    console.log(`\nDone. OK: ${ok}, Broken: ${broken}, Hosted without public repo: ${hostedNoRepo}, Errors: ${errors}`)
+    run.setSummary({ ok, broken, hostedNoRepo, errors })
     await run.finish()
   } catch (err) {
     await run.fail(String(err))
