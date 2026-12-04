@@ -426,18 +426,23 @@ a, button, input, select, textarea {
   }
 }
 
-/* Blog charts (mayaCharts). Tokens must be set on the element itself. */
+/* mayacharts: theme tokens are read from the element, not :root. */
+maya-chart {
+  color-scheme: light;
+  --maya-fg: var(--text);
+  --maya-fg-muted: var(--text-muted);
+  --maya-bg: var(--bg);
+  --maya-accent: var(--accent);
+  --maya-font: var(--font-sans);
+}
+/* Blog charts sit on the article background and size themselves here: the
+   blog chart component sets no inline style. */
 .blog-chart maya-chart {
   display: block;
   height: 320px;
-  color-scheme: light;
   --maya-bg: transparent;
-  --maya-fg: var(--text);
-  --maya-fg-muted: var(--text-muted);
   --maya-grid: var(--border-muted);
-  --maya-accent: var(--accent);
-  --maya-font: inherit;
 }
-[data-theme="dark"] .blog-chart maya-chart {
+[data-theme="dark"] maya-chart {
   color-scheme: dark;
 }

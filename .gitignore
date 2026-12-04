@@ -80,6 +80,8 @@ social-posts-and-outreach.md
 cloudflare-env.d.ts
 data/open-issues-audit.jsonl
 data/star-attribution-audit.jsonl
+data/non-mcp-audit.jsonl
+data/non-mcp-audit.sql
 
 # CLI build output (cli/ is published to npm as its own package)
 /cli/dist/
