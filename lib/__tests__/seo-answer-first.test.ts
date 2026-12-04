@@ -40,6 +40,17 @@ describe('buildServerSummary', () => {
     expect(buildServerSummary({ ...full, requires_api_key: true })).toContain('requires an API key')
   })
 
+  it('does not say "no API key" for a server behind OAuth', () => {
+    const summary = buildServerSummary({ ...full, requires_api_key: false, has_authentication: true, remote_url: 'https://example.com/mcp' })
+    expect(summary).toContain('requires authentication to connect')
+    expect(summary).not.toContain('requires no API key')
+  })
+
+  it('keeps the API-key wording for a local server whose auth flag may be inferred', () => {
+    const summary = buildServerSummary({ ...full, has_authentication: true, remote_url: null })
+    expect(summary).toContain('requires no API key')
+  })
+
   it('lists multiple transports readably', () => {
     expect(buildServerSummary({ ...full, transport: ['stdio', 'sse', 'http'] })).toContain(
       'over stdio, sse and http',

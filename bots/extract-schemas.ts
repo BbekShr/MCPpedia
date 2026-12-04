@@ -11,6 +11,7 @@ import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getReadme } from './lib/github'
 import { extractToolsWithRegex, isPlausibleToolName } from './lib/readme-extract'
+import { probeRemote } from './lib/remote-probe'
 
 const supabase = createAdminClient('bot-extract-schemas')
 
@@ -165,8 +166,10 @@ async function main() {
   // compute-scores uses with `score_computed_at`.
   const { data: servers } = await supabase
     .from('servers')
-    .select('id, slug, github_url, tools')
-    .not('github_url', 'is', null)
+    .select('id, slug, github_url, remote_url, has_authentication, tools')
+    // Hosted servers with no public repo have no README, but their endpoint
+    // can still be asked for its tools (#203, #206).
+    .or('github_url.not.is.null,remote_url.not.is.null')
     .filter('tools', 'eq', '[]')
     .order('tools_extracted_at', { ascending: true, nullsFirst: true })
     .order('id', { ascending: true }) // stable tiebreak within the same stamp
@@ -182,23 +185,53 @@ async function main() {
   let extracted = 0
   let failed = 0
   let skipped = 0
+  let fromRemote = 0
+  let authDetected = 0
 
   for (const server of servers) {
     // One bad README/API response must not abort the whole batch — without this
     // the remaining servers of the 200-row batch are dropped for the day.
+    // Declared outside the try so an auth signal survives a README failure.
+    const remoteUpdates: Record<string, unknown> = {}
     try {
-      const parsed = parseGitHubUrl(server.github_url)
-      if (!parsed) {
-        await markAttempted(server.id)
+      console.log(`  Processing ${server.slug}...`)
+
+      // A hosted server is asked directly first: its own tool list beats
+      // anything read out of a README, and a 401 is the only reliable sign
+      // that it needs OAuth (the registry has no field for that).
+      if (server.remote_url) {
+        const probe = await probeRemote(server.remote_url)
+        if (probe.authRequired && !server.has_authentication) {
+          remoteUpdates.has_authentication = true
+          authDetected++
+        }
+        if (probe.tools.length) {
+          remoteUpdates.tools = probe.tools
+          console.log(`  ${probe.tools.length} tools from ${probe.toolsSource}`)
+        }
+      }
+      if (remoteUpdates.tools) {
+        const error = await markAttempted(server.id, remoteUpdates)
+        if (error) {
+          console.error(`  Error updating ${server.slug}: ${error.message}`)
+          failed++
+        } else {
+          extracted++
+          fromRemote++
+        }
         continue
       }
 
-      console.log(`  Processing ${server.slug}...`)
+      const parsed = server.github_url ? parseGitHubUrl(server.github_url) : null
+      if (!parsed) {
+        await markAttempted(server.id, remoteUpdates)
+        continue
+      }
 
       const readme = await getReadme(parsed.owner, parsed.repo)
       if (!readme) {
         console.warn(`  No README found for ${server.slug}`)
-        await markAttempted(server.id)
+        await markAttempted(server.id, remoteUpdates)
         continue
       }
 
@@ -209,7 +242,7 @@ async function main() {
       // blanks any existing resources/prompts on a row selected purely for
       // having `tools = '[]'`.
       const { tools, resources, prompts } = extraction ?? {}
-      const updates: Record<string, unknown> = {}
+      const updates: Record<string, unknown> = { ...remoteUpdates }
       if (tools?.length) updates.tools = tools
       if (resources?.length) updates.resources = resources
       if (prompts?.length) updates.prompts = prompts
@@ -218,7 +251,7 @@ async function main() {
       if (error) {
         console.error(`  Error updating ${server.slug}: ${error.message}`)
         failed++
-      } else if (Object.keys(updates).length > 0) {
+      } else if (tools?.length || resources?.length || prompts?.length) {
         console.log(`  Extracted ${tools?.length ?? 0} tools, ${resources?.length ?? 0} resources, ${prompts?.length ?? 0} prompts`)
         extracted++
       }
@@ -227,7 +260,7 @@ async function main() {
       failed++
       // Stamp failures too, otherwise a row that throws on every run holds the
       // head of the queue forever.
-      await markAttempted(server.id)
+      await markAttempted(server.id, remoteUpdates)
     }
 
     // Rate limit
@@ -236,8 +269,8 @@ async function main() {
 
   run.addProcessed(servers.length)
   run.addUpdated(extracted)
-  run.setSummary({ extracted, failed, skipped, regexFallbacks })
-  console.log(`\nDone. Extracted schemas for ${extracted} servers (${failed} failed, ${skipped} skipped on a bad model response, ${regexFallbacks} via regex fallback).`)
+  run.setSummary({ extracted, fromRemote, authDetected, failed, skipped, regexFallbacks })
+  console.log(`\nDone. Extracted schemas for ${extracted} servers (${fromRemote} from the server itself, ${authDetected} newly marked as requiring auth, ${failed} failed, ${skipped} skipped on a bad model response, ${regexFallbacks} via regex fallback).`)
   await run.finish()
   } catch (err) {
     await run.fail(String(err))

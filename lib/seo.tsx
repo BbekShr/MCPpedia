@@ -512,6 +512,8 @@ export function buildServerSummary(server: {
   tool_count?: number | null
   transport?: string | (string | null)[] | null
   requires_api_key?: boolean | null
+  has_authentication?: boolean | null
+  remote_url?: string | null
   score_total?: number | null
   categories?: string[] | null
 }): string {
@@ -538,9 +540,15 @@ export function buildServerSummary(server: {
     : 'Its tool list has not been published yet'
   const transports = formatTransports(server.transport)
   const transport = transports ? ` over ${transports}` : ''
+  // An OAuth-gated server needs no key for an upstream service, but "requires
+  // no API key" reads as "no sign-in needed", which is wrong for it (#205).
+  // Hosted only: on a local server has_authentication may be a guess from
+  // keywords in its tool text (lib/scoring.ts inferAuthFromTools).
   const auth = server.requires_api_key
     ? ', requires an API key for the underlying service'
-    : ', requires no API key'
+    : server.has_authentication && server.remote_url
+      ? ', requires authentication to connect'
+      : ', requires no API key'
   const score = server.score_total ?? 0
   const scoring = score > 0
     ? `, and scores ${score}/100 on MCPpedia's security, maintenance and efficiency rubric.`
