@@ -1,9 +1,9 @@
 [
   {
-    "slug": "2026-12-04-973-of-the-4-315-mcp-servers-people-use-have-gone-quiet",
-    "title": "973 of the 4,315 MCP servers people use have gone quiet",
+    "slug": "2026-12-04-971-of-the-4-304-mcp-servers-people-use-have-gone-quiet",
+    "title": "971 of the 4,304 MCP servers people use have gone quiet",
     "description": "A count of the MCPpedia catalog: of the servers with 10 or more GitHub stars, how many still get commits and how many do not.",
-    "hook": "22.5% of MCP servers with 10 or more GitHub stars have had no commit for more than 90 days. 8 of them also carry a recorded security advisory.",
+    "hook": "22.6% of MCP servers with 10 or more GitHub stars have had no commit for more than 90 days. 8 of them also carry a recorded security advisory.",
     "date": "2026-12-04",
     "tags": [
       "ecosystem",

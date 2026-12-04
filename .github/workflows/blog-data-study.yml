@@ -62,6 +62,21 @@ jobs:
             if (j.is_error) { console.log('Claude failed: ' + String(j.result).slice(0, 500)); process.exit(1); }
           "
 
+      # The writer has the Write tool and nothing confines it to blog-work/. A
+      # draft must arrive only as blog-work/output-0.md: if the model step
+      # touched any tracked or untracked file elsewhere (a post written straight
+      # into content/blog/ would skip the fact check; an edited script would run
+      # with secrets in the next step), stop before anything else executes.
+      - name: Refuse any file written outside blog-work
+        if: steps.prep.outputs.job_count == '1'
+        run: |
+          STRAY=$(git status --porcelain --untracked-files=all | grep -v ' blog-work/' || true)
+          if [ -n "$STRAY" ]; then
+            echo "::error title=Model step wrote outside blog-work::Refusing to continue."
+            echo "$STRAY"
+            exit 1
+          fi
+
       # 3) Check and assemble. --finalize runs the fact-check gate
       #    (bots/lib/fact-check.ts): a draft that states any number missing from
       #    the fact sheet is dropped. There is NO template fallback here, on

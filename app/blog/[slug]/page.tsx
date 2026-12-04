@@ -291,7 +291,9 @@ export default async function BlogPostPage({
             href="/servers"
             className="px-4 py-2 text-sm font-medium rounded-md bg-accent text-accent-fg hover:bg-accent-hover transition-colors whitespace-nowrap"
           >
-            Search 17,500+ MCP servers &rarr;
+            {/* No count here on purpose: this page is prerendered, so a number
+                would be stale between deploys. It said "17,500+" at 81,000. */}
+            Search the MCP server catalog &rarr;
           </Link>
         </div>
       </div>

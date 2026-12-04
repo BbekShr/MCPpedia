@@ -368,11 +368,15 @@ async function getStudyCounts(): Promise<StudyCounts> {
     stars100ScoreUnder50: active().gte('github_stars', 100).lt('score_total', 50),
     stars10Commit30: active().gte('github_stars', 10).gte('github_last_commit', daysAgo(30)),
     stars10Commit90: active().gte('github_stars', 10).gte('github_last_commit', daysAgo(90)),
-    stars10Commit365: active().gte('github_stars', 10).gte('github_last_commit', daysAgo(365)),
+    // "Quiet" is counted with lt(), never as total minus active: lt() skips a
+    // NULL commit date, so an undated server is not reported as abandoned.
+    stars10Quiet90: active().gte('github_stars', 10).lt('github_last_commit', daysAgo(90)),
+    stars10Quiet365: active().gte('github_stars', 10).lt('github_last_commit', daysAgo(365)),
     stars10NoCommitDate: active().gte('github_stars', 10).is('github_last_commit', null),
     stars100Commit90: active().gte('github_stars', 100).gte('github_last_commit', daysAgo(90)),
+    stars100Quiet90: active().gte('github_stars', 100).lt('github_last_commit', daysAgo(90)),
     stars10WithAdvisories: active().gte('github_stars', 10).gt('cve_count', 0),
-    stars10WithAdvisoriesCommit90: active().gte('github_stars', 10).gt('cve_count', 0).gte('github_last_commit', daysAgo(90)),
+    stars10WithAdvisoriesQuiet90: active().gte('github_stars', 10).gt('cve_count', 0).lt('github_last_commit', daysAgo(90)),
     added30: active().gte('created_at', daysAgo(30)),
     added30Stars10: active().gte('created_at', daysAgo(30)).gte('github_stars', 10),
     withAdvisories: active().gt('cve_count', 0),
@@ -396,13 +400,15 @@ async function getStudyCounts(): Promise<StudyCounts> {
   const { data: history, error: historyError } = await supabase
     .from('daily_metrics')
     .select('snapshot_date, total_servers')
-    .order('snapshot_date', { ascending: true })
+    // Newest first, then reversed: with ascending order the row cap would one
+    // day cut off the most recent months instead of the oldest.
+    .order('snapshot_date', { ascending: false })
     .limit(1000)
   if (historyError) throw new Error(`study history failed: ${historyError.message}`)
 
   return {
     ...counts,
-    history: (history || []).map(r => ({ date: String(r.snapshot_date), total: Number(r.total_servers) || 0 })),
+    history: (history || []).map(r => ({ date: String(r.snapshot_date), total: Number(r.total_servers) || 0 })).reverse(),
   }
 }
 
@@ -637,7 +643,9 @@ THE NUMBERS RULE — a script checks this and a draft that breaks it is not publ
 - Use only numbers that appear in the FACT SHEET. Copy them exactly, with thousands separators (80,183) and percentages as given (5.3%).
 - Never round, estimate or combine numbers. No "about 80,000", no "nearly half", no sums or differences you worked out. If the sheet does not state it, you cannot say it.
 - Write numbers above ten as digits, never as words.
-- Whole numbers from 0 to 10 are free to use for ordinary counting.
+- A threshold from the sheet's wording (90 days, 10 or more stars) may be repeated only with the same word after it. It is not a result: never write it as a percentage or attach it to a different thing.
+- Whole numbers from 0 to 10 are free for ordinary counting, but not as a percentage, a ratio ("9 in 10") or a multiple ("3x").
+- Dates: only dates that appear in the sheet, written in full (4 December 2026).
 - The rule covers the title, description and hook too.
 
 STRUCTURE:
@@ -745,9 +753,12 @@ function buildArticleFromResponse(
 
   const frontmatter = [
     '---',
-    `title: "${title.replace(/"/g, '\\"')}"`,
-    `description: "${description.replace(/"/g, '\\"')}"`,
-    `hook: "${hook.replace(/"/g, '\\"')}"`,
+    // JSON.stringify, not a hand-rolled quote escape: a JSON string is a valid
+    // YAML double-quoted scalar, and it also escapes the backslash and newline
+    // that a model-written title could use to break out of the value.
+    `title: ${JSON.stringify(title)}`,
+    `description: ${JSON.stringify(description)}`,
+    `hook: ${JSON.stringify(hook)}`,
     `date: "${todayStr()}"`,
     `tags: ${JSON.stringify(getTagsForType(plan.type))}`,
     // The site has no data-study category; "Deep Dive" is the closest label.

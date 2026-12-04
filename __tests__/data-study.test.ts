@@ -5,10 +5,9 @@ import {
   STUDIES,
   isNewsworthy,
   pickStudy,
-  renderMethod,
   type StudyCounts,
 } from '@/bots/lib/data-study'
-import { allowedNumbers, extractNumbers, factCheck } from '@/bots/lib/fact-check'
+import { extractNumbers, factCheck } from '@/bots/lib/fact-check'
 
 // The catalog as counted on 2026-12-03 (see the post of that date), plus
 // plausible values for the counts that post did not publish.
@@ -26,11 +25,13 @@ const counts: StudyCounts = {
   stars100ScoreUnder50: 375,
   stars10Commit30: 2734,
   stars10Commit90: 3317,
-  stars10Commit365: 4010,
+  stars10Quiet90: 912,
+  stars10Quiet365: 300,
   stars10NoCommitDate: 40,
   stars100Commit90: 1301,
+  stars100Quiet90: 250,
   stars10WithAdvisories: 61,
-  stars10WithAdvisoriesCommit90: 49,
+  stars10WithAdvisoriesQuiet90: 12,
   added30: 20327,
   added30Stars10: 412,
   withAdvisories: 77,
@@ -128,8 +129,59 @@ describe('factCheck', () => {
     expect(factCheck(body, sheet, ['80,183 MCP servers, 4,269 with ten stars'])).toEqual({ ok: true, errors: [] })
   })
 
-  it('accepts the count date however it is written', () => {
-    expect(factCheck(draft('On 3 December 2026, and again as 2026-12-03.'), sheet).ok).toBe(true)
+  it('accepts the count date in full, and no other date', () => {
+    expect(factCheck(draft('On 3 December 2026, again as 2026-12-03, and December 3, 2026.'), sheet).ok).toBe(true)
+    expect(factCheck(draft('Back on 17 April 2026 it was different.'), sheet).ok).toBe(false)
+    expect(factCheck(draft('In 2026 this changed.'), sheet).ok).toBe(false)
+  })
+
+  it('accepts a date the sheet states in a label', () => {
+    const growth = sheets.find(s => s.key === 'growth')!
+    const body = `Opening.\n\n<KeyFindings>\n\n- One.\n\n</KeyFindings>\n\nOn 8 April 2026 there were 17,581.\n\n<Chart id="growth" />\n`
+    expect(factCheck(body, growth)).toEqual({ ok: true, errors: [] })
+  })
+
+  describe('thresholds are not findings', () => {
+    const m = sheets.find(s => s.key === 'maintenance')!
+    const md = (text: string) => `Opening.\n\n<KeyFindings>\n\n- One.\n\n</KeyFindings>\n\n${text}\n\n<Chart id="last-commit" />\n`
+
+    it('lets a threshold through with its own unit', () => {
+      expect(factCheck(md('No commit for more than 90 days, or 365 days, among servers with 100 or more stars.'), m).ok).toBe(true)
+    })
+
+    it.each([
+      ['a threshold as a percentage', 'Roughly 90% of popular servers are active.'],
+      ['a threshold as a count', 'About 365 are critical.'],
+      ['a number after a hyphen', 'Activity fell 12-48% this year.'],
+      ['a number after "top-"', 'Among the top-5000 servers.'],
+      ['a small percentage', 'Only 3% have a problem.'],
+      ['a small ratio', 'About 9 in 10 are fine.'],
+      ['a small multiple', 'That is 7x more.'],
+      ['a small number of hundreds', 'Some 8 hundred servers.'],
+      ['a number in inline code', 'The total is `81,234`.'],
+      ['a number dressed as a list marker', '81234. servers exist'],
+    ])('rejects %s', (_name, text) => {
+      expect(factCheck(md(text), m).ok).toBe(false)
+    })
+  })
+
+  it('counts quiet servers directly, so an undated server is not called abandoned', () => {
+    const m = STUDIES.find(s => s.key === 'maintenance')!.build(counts, AS_OF)!
+    const value = (id: string) => m.facts.find(f => f.id === id)?.value
+    expect(value('quiet-90')).toBe(912)
+    expect(value('no-date')).toBe(40)
+    // 30-day + 31-90 + 91-365 + over-365 + undated accounts for every server once.
+    const bars = (m.charts[0].spec.data as Array<{ servers: number }>).reduce((a, r) => a + r.servers, 0)
+    expect(bars).toBe(2734 + (3317 - 2734) + (912 - 300) + 300 + 40)
+  })
+
+  it('drops a share whose denominator is zero instead of publishing 0%', () => {
+    const none = STUDIES.find(s => s.key === 'maintenance')!.build({ ...counts, stars10WithAdvisories: 0, stars10WithAdvisoriesQuiet90: 0 }, AS_OF)!
+    expect(none.facts.some(f => f.id === 'quiet-advisories-share')).toBe(false)
+  })
+
+  it('does not call a shrinking catalog growth', () => {
+    expect(STUDIES.find(s => s.key === 'growth')!.build({ ...counts, total: 17000 }, AS_OF)).toBeNull()
   })
 
   it.each([
@@ -148,8 +200,8 @@ describe('factCheck', () => {
     expect(factCheck(draft('Fine.'), sheet, ['90,000 MCP servers']).ok).toBe(false)
   })
 
-  it('ignores digits that are not claims: links, code and list numbering', () => {
-    const body = draft('See [the server](/s/server-12345) and `port 8080`.\n\n1. First\n2. Second\n\n```json\n{"n": 999}\n```')
+  it('ignores digits in link targets and short list numbering', () => {
+    const body = draft('See [the server](/s/server-12345).\n\n1. First\n2. Second')
     expect(factCheck(body, sheet).ok).toBe(true)
   })
 
@@ -160,23 +212,37 @@ describe('factCheck', () => {
     expect(factCheck(draft('') + '<Chart id="made-up" />', sheet).errors).toContain('<Chart id="made-up"> is not a chart in the fact sheet')
   })
 
-  it('rejects braces, raw HTML and a hand-written method box', () => {
-    expect(factCheck(draft('<Stat value={5} />'), sheet).ok).toBe(false)
-    expect(factCheck(draft('<img src="x" />'), sheet).ok).toBe(false)
-    expect(factCheck(draft('<Method asOf="2026-12-03">mine</Method>'), sheet).ok).toBe(false)
+  it.each([
+    ['a brace expression', '<Stat value={5} />'],
+    ['a brace hidden in inline code', 'see \\`{process.env}\\` here'],
+    ['a brace inside a code fence', '```js\nconst a = {}\n```'],
+    ['an image', '<img src="x" />'],
+    ['a meta refresh', '<meta http-equiv="refresh" content="0;url=https://evil.example" />'],
+    ['a plain anchor', '<a href="https://evil.example">x</a>'],
+    ['a component outside the allowlist', '<ServerCardMini slug="x" />'],
+    ['a hand-written method box', '<Method asOf="2026-12-03">mine</Method>'],
+    ['an export', 'export const x = 1'],
+    ['an off-site link', '[source](https://evil.example/page)'],
+    ['a javascript link', '[click](javascript:alert)'],
+  ])('rejects %s', (_name, text) => {
+    expect(factCheck(draft(text), sheet).ok).toBe(false)
+  })
+
+  it('allows the three study components and site-relative links', () => {
+    const body = draft('<Callout type="info">A note.</Callout>\n\nSee [the data](/analytics).')
+    expect(factCheck(body, sheet)).toEqual({ ok: true, errors: [] })
   })
 
   it('reads thousands separators, decimals and magnitudes', () => {
     expect(extractNumbers('80,183 and 5.3% and 2k and 1.5 million')).toEqual([80183, 5.3, 2000, 1500000])
-    expect(extractNumbers('CVE-2026-77316 and v2 and H2')).toEqual([])
+    expect(extractNumbers('12-48% and top-5000')).toEqual([12, 48, 5000])
+    expect(extractNumbers('v2 and H2 and 1.5')).toEqual([1.5])
   })
 
-  it('allows every number the method box will print', () => {
+  it('passes the method box the pipeline appends', () => {
     for (const s of sheets) {
-      const allowed = allowedNumbers(s)
-      for (const n of extractNumbers(renderMethod(s))) {
-        if (n > 10) expect(allowed.has(String(n))).toBe(true)
-      }
+      const body = `Opening.\n\n<KeyFindings>\n\n- One.\n\n</KeyFindings>\n\n<Chart id="${s.charts[0].id}" />\n\n${s.method}\n\n${s.limits.join('\n')}`
+      expect(factCheck(body, s)).toEqual({ ok: true, errors: [] })
     }
   })
 })

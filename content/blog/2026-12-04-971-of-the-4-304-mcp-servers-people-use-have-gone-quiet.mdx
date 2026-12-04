@@ -1,19 +1,19 @@
 ---
-title: "973 of the 4,315 MCP servers people use have gone quiet"
+title: "971 of the 4,304 MCP servers people use have gone quiet"
 description: "A count of the MCPpedia catalog: of the servers with 10 or more GitHub stars, how many still get commits and how many do not."
-hook: "22.5% of MCP servers with 10 or more GitHub stars have had no commit for more than 90 days. 8 of them also carry a recorded security advisory."
+hook: "22.6% of MCP servers with 10 or more GitHub stars have had no commit for more than 90 days. 8 of them also carry a recorded security advisory."
 date: "2026-12-04"
 tags: ["ecosystem","data","analysis"]
 category: "category-deep-dive"
 featuredServers: []
-charts: {"last-commit":{"title":"Last commit, servers with 10 or more stars","caption":"Servers with 10 or more GitHub stars, by how long ago the repository last had a commit.","spec":{"type":"bar","horizontal":true,"x":"age","y":"servers","titles":{"servers":"Servers"},"labels":true,"data":[{"age":"Last 30 days","servers":2711},{"age":"31 to 90 days","servers":631},{"age":"91 to 365 days","servers":638},{"age":"Over a year, or unknown","servers":335}]}},"active-share":{"title":"Share with a commit in the last 90 days","caption":"The share of servers whose repository had a commit in the last 90 days, at two levels of adoption.","spec":{"type":"bar","horizontal":true,"x":"group","y":"share","titles":{"share":"Active in the last 90 days"},"labels":true,"format":{"share":"{value}%"},"yDomain":[0,100],"data":[{"group":"10 or more stars","share":77.5},{"group":"100 or more stars","share":83.2}]}}}
+charts: {"last-commit":{"title":"Last commit, servers with 10 or more stars","caption":"Servers with 10 or more GitHub stars, by how long ago the repository last had a commit.","spec":{"type":"bar","horizontal":true,"x":"age","y":"servers","titles":{"servers":"Servers"},"labels":true,"data":[{"age":"Last 30 days","servers":2704},{"age":"31 to 90 days","servers":629},{"age":"91 to 365 days","servers":637},{"age":"More than 365 days","servers":334}]}},"active-share":{"title":"Share with a commit in the last 90 days","caption":"The share of servers whose repository had a commit in the last 90 days, at two levels of adoption.","spec":{"type":"bar","horizontal":true,"x":"group","y":"share","titles":{"share":"Active in the last 90 days"},"labels":true,"format":{"share":"{value}%"},"yDomain":[0,100],"data":[{"group":"10 or more stars","share":77.4},{"group":"100 or more stars","share":83.2}]}}}
 ---
-Of the 4,315 MCP servers in the MCPpedia catalog with 10 or more GitHub stars, 973 have had no commit for more than 90 days. That is 22.5% of the servers people appear to use. I run MCPpedia, and I counted this because a server you installed in the spring keeps running in your agent whether or not anyone still looks after it.
+Of the 4,304 MCP servers in the MCPpedia catalog with 10 or more GitHub stars, 971 have had no commit for more than 90 days. That is 22.6% of the servers people appear to use. I run MCPpedia, and I counted this because a server you installed in the spring keeps running in your agent whether or not anyone still looks after it.
 
 <KeyFindings>
 
-- 2,711 of the 4,315 servers with 10 or more stars, or 62.8%, had a commit in the last 30 days.
-- 973 of them, or 22.5%, have had no commit for more than 90 days, and 335 of those have been quiet for more than 365 days.
+- 2,704 of the 4,304 servers with 10 or more stars, or 62.8%, had a commit in the last 30 days.
+- 971 of them, or 22.6%, have had no commit for more than 90 days, and 334 of those have been quiet for more than 365 days.
 - 8 servers with 10 or more stars have a recorded security advisory and no commit for more than 90 days.
 
 </KeyFindings>
@@ -24,9 +24,9 @@ I expected this number to be worse. Open source projects are often published onc
 
 <Chart id="last-commit" />
 
-2,711 servers had a commit in the last 30 days, and another 631 had their last commit 31 to 90 days ago. Together that is 77.5% of the servers with 10 or more stars. In simple words, if a server has any real adoption, the odds are good that someone is still maintaining it.
+2,704 servers had a commit in the last 30 days, and another 629 had their last commit 31 to 90 days ago. Together that is 77.4% of the servers with 10 or more stars. In simple words, if a server has any real adoption, the odds are good that someone is still maintaining it.
 
-The rest splits into two groups. 638 servers had their last commit 91 to 365 days ago, and 335 have had nothing for more than 365 days. I would treat those two groups differently. A server that went quiet a few months ago may be between releases. A server with no commit for more than 365 days has most likely been left as it is.
+The rest splits into two groups. 637 servers had their last commit 91 to 365 days ago, and 334 have had nothing for more than 365 days. I would treat those two groups differently. A server that went quiet a few months ago may be between releases. A server with no commit for more than 365 days has most likely been left as it is.
 
 ## More adoption goes with more maintenance
 
@@ -34,9 +34,9 @@ The pattern gets stronger as the star count goes up.
 
 <Chart id="active-share" />
 
-There are 1,582 servers with 100 or more stars, and 1,316 of them had a commit in the last 90 days. That is 83.2%, against 77.5% for servers with 10 or more stars.
+There are 1,572 servers with 100 or more stars, and 1,308 of them had a commit in the last 90 days. That is 83.2%, against 77.4% for servers with 10 or more stars.
 
-The number I find more useful is the other side of it. 266 servers with 100 or more stars have had no commit for more than 90 days. These are the servers people install on reputation, because a high star count looks like a safe choice. A star count does not go down when the maintainer moves on, so it tells you that a server was popular at some point and nothing about whether it is looked after today.
+The number I find more useful is the other side of it. 264 servers with 100 or more stars have had no commit for more than 90 days. These are the servers people install on reputation, because a high star count looks like a safe choice. A star count does not go down when the maintainer moves on, so it tells you that a server was popular at some point and nothing about whether it is looked after today.
 
 ## Quiet matters most when something needs fixing
 
