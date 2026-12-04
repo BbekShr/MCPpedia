@@ -30,6 +30,7 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
     title: 'Security',
     links: [
       { label: 'All advisories', href: '/security' },
+      { label: 'Alerts for your stack', href: '/watch' },
       {
         label: 'Report a vulnerability',
         href: `${GITHUB_URL}/security/advisories/new`,

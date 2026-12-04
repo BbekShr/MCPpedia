@@ -91,6 +91,7 @@ export function buildStaticEntries(): SitemapEntry[] {
     // real 200 HTML page instead of the protocol's 406.
     { url: `${SITE_URL}/mcp` },
     { url: `${SITE_URL}/faq` },
+    { url: `${SITE_URL}/watch` },
   ]
 
   const categoryEntries: SitemapEntry[] = CATEGORIES.map(c => ({

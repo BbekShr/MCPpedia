@@ -71,6 +71,13 @@ export default async function MyServersPage() {
         )}
       </div>
 
+      {servers.length > 0 && (
+        <p className="mb-4 text-sm text-text-muted">
+          Want an alert when one of these gets an advisory or goes unmaintained?{' '}
+          <Link href="/watch" className="text-accent hover:underline">Join the Watch waitlist &rarr;</Link>
+        </p>
+      )}
+
       {servers.length > 0 ? (
         <div className="space-y-3">
           {servers.map(server => (
