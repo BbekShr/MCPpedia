@@ -1,0 +1,48 @@
+---
+title: "A compromised CA root in uv now touches 9 MCP servers in our catalog"
+description: "CVE-2026-119327 hits uv's bundled CA store across 9 servers, and a separate LiteLLM alias bug exposes file reads on Ogham Mcp."
+hook: "A compromised certificate authority trusted by uv before version 0.13.4 affects 9 MCP servers in the MCPpedia catalog, including Colab Mcp at 1,733 stars."
+date: "2026-12-11"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+Nine servers in the MCPpedia catalog ship with a dependency on `uv`, and all nine are exposed to the same high-severity flaw: a compromised certificate authority that `uv` trusts by default. A tenth server has an unrelated high-severity bug in a proxy it depends on that lets a low-privilege user read files off the host. Neither is a flaw in MCP itself. Both are flaws in tooling that MCP servers happen to pull in, which is exactly the kind of risk that is easy to miss if you only audit the server code you wrote yourself.
+
+<KeyFindings>
+- CVE-2026-119327 affects `uv` versions before 0.13.4 and reaches 9 servers in this catalog, including [Colab Mcp](/s/colab-mcp) at 1,733 stars and [Mcp Google Ads](/s/mcp-google-ads) at 729 stars.
+- The `uv` flaw lets anyone holding one of 8 compromised eMudhra intermediate CA keys forge a certificate for any hostname and MITM a dependency install, because `uv`'s bundled root store still trusts the issuing root.
+- CVE-2026-145673 is a separate, unrelated high-severity bug in a LiteLLM proxy used by [Ogham Mcp](/s/ogham-mcp): an aliased parameter name let an authenticated low-privilege user read arbitrary local files and exfiltrate them to an attacker URL.
+</KeyFindings>
+
+## uv's bundled CA store trusts a compromised root
+
+`uv` verifies TLS connections against a vendored copy of the `webpki-root-certs` bundle. Versions before 0.13.4 include the `emSign ECC Root CA - G3` root. Eight eMudhra intermediate certificates chaining to that root have had their private keys compromised, and the CA has revoked them. Anyone holding one of those keys can mint a certificate for any hostname that `uv` will accept, which opens the door to a machine-in-the-middle attack during package installs.
+
+This is a supply-chain risk, not a runtime exploit against the servers themselves. The servers below don't have a code-level vulnerability; they inherit the risk because their install or CI pipeline uses `uv` to fetch dependencies:
+
+- [OfficeMCP](/s/officemcp) — 137 stars
+- [Mcp Server Motherduck](/s/mcp-server-motherduck) — 547 stars
+- [Mcp Google Ads](/s/mcp-google-ads) — 729 stars
+- [Gis Mcp](/s/gis-mcp) — 210 stars
+- [Mcp Mem0](/s/mcp-mem0) — 686 stars
+- [Gemini Desktop](/s/gemini-desktop) — 102 stars
+- [Colab Mcp](/s/colab-mcp) — 1,733 stars
+- [MacOS MCP](/s/macos-mcp) — 261 stars
+- [Mcp Pandoc](/s/mcp-pandoc) — 586 stars
+
+<StatGrid>
+<Stat value="9" label="Servers Affected" detail="CVE-2026-119327, uv CA store" />
+<Stat value="0.13.4" label="Fixed Version" detail="uv removes the emSign root" />
+<Stat value="8" label="Compromised Keys" detail="Revoked eMudhra intermediates" />
+</StatGrid>
+
+<Callout type="warning">If any of these servers run in your environment, check your `uv` version now and upgrade to 0.13.4 or later. This is a dependency-install risk, so a stale CI cache or pinned Docker base image can leave you exposed even after you think you've updated.</Callout>
+
+## LiteLLM proxy: arbitrary local file read via a parameter alias
+
+CVE-2026-145673 hits [Ogham Mcp](/s/ogham-mcp), 121 stars, through a bundled LiteLLM proxy. The proxy's `/utils/transform_request` endpoint blocklists the `vertex_credentials` field to stop credential-loader abuse, but it missed the alias `vertex_ai_credentials`. A user with only the `internal_user_viewer` role could send a crafted request through the alias, trigger the Vertex AI credential loader, and have it read an arbitrary local file and send the contents to a URL they control. That's a low-privilege account turning into a file-exfiltration primitive, which is why it's rated high rather than critical.
+
+If you run Ogham Mcp with a LiteLLM proxy in front of it, check your LiteLLM version against the fix and restrict `internal_user_viewer` access until you've confirmed you're patched.
+
+Check `uv --version` on anything in your MCP pipeline today. A supply-chain CA bug doesn't announce itself the way a crashing exploit does.

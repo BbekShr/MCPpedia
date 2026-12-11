@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-11-a-compromised-ca-root-in-uv-now-touches-9-mcp-servers-in-our",
+    "title": "A compromised CA root in uv now touches 9 MCP servers in our catalog",
+    "description": "CVE-2026-119327 hits uv's bundled CA store across 9 servers, and a separate LiteLLM alias bug exposes file reads on Ogham Mcp.",
+    "hook": "A compromised certificate authority trusted by uv before version 0.13.4 affects 9 MCP servers in the MCPpedia catalog, including Colab Mcp at 1,733 stars.",
+    "date": "2026-12-11",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-04-971-of-the-4-304-mcp-servers-people-use-have-gone-quiet",
     "title": "971 of the 4,304 MCP servers people use have gone quiet",
     "description": "A count of the MCPpedia catalog: of the servers with 10 or more GitHub stars, how many still get commits and how many do not.",
