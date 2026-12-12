@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-12-high-severity-auth-bypass-chain-hits-ogham-mcp-cve-2026-1456",
+    "title": "High-Severity Auth Bypass Chain Hits Ogham Mcp (CVE-2026-145676)",
+    "description": "A new high-severity advisory chains unsalted password hashing with hash-leaking API endpoints into a full authentication bypass on Ogham Mcp.",
+    "hook": "CVE-2026-145676 lets any authenticated user pull another user's password hash from three API endpoints on Ogham Mcp, a 121-star MCP server, because passwords are stored as unsalted SHA-256.",
+    "date": "2026-12-12",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-11-a-compromised-ca-root-in-uv-now-touches-9-mcp-servers-in-our",
     "title": "A compromised CA root in uv now touches 9 MCP servers in our catalog",
     "description": "CVE-2026-119327 hits uv's bundled CA store across 9 servers, and a separate LiteLLM alias bug exposes file reads on Ogham Mcp.",
