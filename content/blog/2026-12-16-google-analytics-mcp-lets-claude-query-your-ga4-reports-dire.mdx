@@ -1,0 +1,60 @@
+---
+title: "Google Analytics MCP lets Claude query your GA4 reports directly"
+description: "This week's pick wires Claude and Cursor into Google Analytics via 13 tools, while a uv CA store flaw (CVE-2026-119327) hits five widely used servers."
+hook: "Google Analytics MCP has 3,982 GitHub stars and 13 tools for querying GA4 reports and realtime data, while a shared uv vulnerability (CVE-2026-119327) hit 5 servers this week including Windows MCP at 12,936 stars."
+date: "2026-12-16"
+tags: ["weekly","server-pick","security"]
+category: "weekly-roundup"
+featuredServers: ["google-analytics-mcp","codex-castor","windows-mcp","mcp-feedback-enhanced","colab-mcp","mcp-google-ads","mcp-mem0"]
+---
+## Google Analytics MCP puts your GA4 reports inside the chat
+
+If you run a site with Google Analytics, you've probably spent time flipping between the GA4 UI and your assistant, copying numbers back and forth. [Google Analytics MCP](/s/google-analytics-mcp) removes that step. It wires Claude, Gemini, or Cursor straight into the GA Admin and Data APIs, so you can ask for a traffic breakdown or a conversion funnel in plain language and get the actual report back, not a guess.
+
+<KeyFindings>
+- Google Analytics MCP scores 76 out of 100 and has 3,982 GitHub stars, with 13 tools spanning account admin, reporting, and realtime data.
+- CVE-2026-119327, a high-severity flaw in uv's bundled CA store, shows up in five patch items this week, from Windows MCP at 12,936 stars down to Mcp Mem0 at 686, all fixed in uv 0.13.4.
+- 76 of the 7,475 servers added to the catalog this week have 50 or more GitHub stars.
+</KeyFindings>
+
+The tool list here reads like real API bindings rather than scraped headings, so I'll name a few. `run_report` runs a standard GA4 report; `run_funnel_report` and `run_conversions_report` do the same for funnels and key events. `get_account_summaries` and `get_property_details` pull account and property metadata, and `create_key_event` lets you mark an event as a key event without leaving the chat. There are 13 tools total, covering both the read side (reports, annotations, custom dimensions) and a handful of write operations (creating annotations, custom dimensions, key events) gated behind an "requires edit" note in their own descriptions.
+
+It runs either as a local stdio server or as a multi-tenant HTTP server with OAuth, so it works whether you're the only person touching your GA property or you're standing this up for a team. It doesn't require an API key itself, since auth goes through Google's own OAuth flow.
+
+Install it if you manage a GA4 property and want to pull reports or check realtime data conversationally instead of through the dashboard. Skip it if you don't use Google Analytics, or if you need deep write access to campaign and ads configuration beyond linking Google Ads accounts. The maintainer is Google's own analytics org, last commit was December 7, and the score of 76 is solid: 15/30 on security, 16/20 on maintenance, 20/20 on efficiency.
+
+<ServerCardMini slug="google-analytics-mcp" name="Google Analytics MCP" score="76" tools="13" />
+
+There's no install config published for this one, so set it up from the [server page](/s/google-analytics-mcp) rather than guessing at the JSON yourself.
+
+### Also worth a look
+
+[Codex Castor](/s/codex-castor) is a zero-dependency async MCP server plus a live monitor app for pairing Antigravity and the Codex CLI. It's much smaller, with 2 tools and 131 stars, but if you're already running both tools it's a lightweight bridge worth a look.
+
+## What to patch
+
+57 active servers picked up 163 critical or high advisories in the last 7 days: 4 critical, 159 high. That's a lot of noise, but almost all of it traces back to one thing.
+
+Every item in this week's patch list is the same advisory: CVE-2026-119327, a high-severity issue where uv's bundled CA store trusts an emSign root certificate whose intermediate CA keys have been compromised. It's fixed in uv 0.13.4. If a server you run is installed or managed through `uv`, that's the one line to check, not five separate fixes.
+
+Ordered by how widely used the server is:
+
+- [Windows MCP](/s/windows-mcp), 12,936 stars: 1 high advisory, CVE-2026-119327, fixed in uv 0.13.4.
+- [Mcp Feedback Enhanced](/s/mcp-feedback-enhanced), 3,744 stars: same advisory, same fix.
+- [Colab Mcp](/s/colab-mcp), 1,933 stars: same advisory, same fix.
+- [Mcp Google Ads](/s/mcp-google-ads), 730 stars: same advisory, same fix.
+- [Mcp Mem0](/s/mcp-mem0), 686 stars: same advisory, same fix.
+
+<Callout type="warning">If you installed any of these five servers with `uv`, bump it to 0.13.4. A compromised intermediate CA in the trust store is the kind of thing that undermines every HTTPS connection the tool makes, not just one feature.</Callout>
+
+## One number
+
+7,475 servers were added to the catalog in the last 7 days. 13 of them score 80 or higher out of 100, and 76 have 50 or more GitHub stars.
+
+<StatGrid>
+<Stat value="76" label="of 7,475 new servers have 50+ stars" />
+</StatGrid>
+
+I read that as a reminder of how thin the signal is at launch. Out of 7,475 new entries, barely 1% clear even a modest star bar, and under 0.2% clear an 80+ score. Most new servers are untested forks or weekend projects, and stars take time to accumulate regardless of quality. I wouldn't treat a new server's absence of stars as a mark against it, but I also wouldn't install one for anything that matters until it's cleared one of these two bars.
+
+Check whether you run `uv`-managed MCP servers and update to 0.13.4 this week.

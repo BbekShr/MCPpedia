@@ -1,5 +1,28 @@
 [
   {
+    "slug": "2026-12-16-google-analytics-mcp-lets-claude-query-your-ga4-reports-dire",
+    "title": "Google Analytics MCP lets Claude query your GA4 reports directly",
+    "description": "This week's pick wires Claude and Cursor into Google Analytics via 13 tools, while a uv CA store flaw (CVE-2026-119327) hits five widely used servers.",
+    "hook": "Google Analytics MCP has 3,982 GitHub stars and 13 tools for querying GA4 reports and realtime data, while a shared uv vulnerability (CVE-2026-119327) hit 5 servers this week including Windows MCP at 12,936 stars.",
+    "date": "2026-12-16",
+    "tags": [
+      "weekly",
+      "server-pick",
+      "security"
+    ],
+    "category": "weekly-roundup",
+    "featuredServers": [
+      "google-analytics-mcp",
+      "codex-castor",
+      "windows-mcp",
+      "mcp-feedback-enhanced",
+      "colab-mcp",
+      "mcp-google-ads",
+      "mcp-mem0"
+    ],
+    "readingTime": 3
+  },
+  {
     "slug": "2026-12-12-high-severity-auth-bypass-chain-hits-ogham-mcp-cve-2026-1456",
     "title": "High-Severity Auth Bypass Chain Hits Ogham Mcp (CVE-2026-145676)",
     "description": "A new high-severity advisory chains unsalted password hashing with hash-leaking API endpoints into a full authentication bypass on Ogham Mcp.",
