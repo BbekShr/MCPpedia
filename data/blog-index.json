@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-16-a-disputed-2021-cve-surfaces-on-kaiju-s-dependency-chain",
+    "title": "A Disputed 2021 CVE Surfaces on Kaiju's Dependency Chain",
+    "description": "A high-severity, vendor-disputed mkdocs directory traversal (CVE-2021-40978) is on record against the Kaiju MCP server, which has 4,775 GitHub stars.",
+    "hook": "One advisory turned up in this scan: CVE-2021-40978, a high-severity but vendor-disputed mkdocs directory traversal, tied to Kaiju, a 4,775-star MCP server.",
+    "date": "2026-12-16",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-16-google-analytics-mcp-lets-claude-query-your-ga4-reports-dire",
     "title": "Google Analytics MCP lets Claude query your GA4 reports directly",
     "description": "This week's pick wires Claude and Cursor into Google Analytics via 13 tools, while a uv CA store flaw (CVE-2026-119327) hits five widely used servers.",
