@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-18-com-indabom-indabom-is-carrying-10-open-django-cves-2-of-the",
+    "title": "com.indabom/indabom is carrying 10 open Django CVEs, 2 of them critical",
+    "description": "One MCP server has accumulated a year of unpatched Django security advisories, including a critical SQL injection and an admin permission bypass.",
+    "hook": "com.indabom/indabom has 10 open Django CVEs on file, 2 critical and 8 high, with the oldest dating back over a year to December 2025.",
+    "date": "2026-12-18",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-16-a-disputed-2021-cve-surfaces-on-kaiju-s-dependency-chain",
     "title": "A Disputed 2021 CVE Surfaces on Kaiju's Dependency Chain",
     "description": "A high-severity, vendor-disputed mkdocs directory traversal (CVE-2021-40978) is on record against the Kaiju MCP server, which has 4,775 GitHub stars.",

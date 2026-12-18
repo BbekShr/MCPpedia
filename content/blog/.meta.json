@@ -18,6 +18,16 @@
     "is MCP server safe security risks"
   ],
   "publishedCveIds": [
+    "CVE-2026-124827",
+    "CVE-2026-132092",
+    "CVE-2026-15307",
+    "CVE-2026-25673",
+    "CVE-2026-4277",
+    "CVE-2026-3902",
+    "CVE-2026-33034",
+    "CVE-2026-1285",
+    "CVE-2025-14550",
+    "CVE-2025-64460",
     "CVE-2021-40978",
     "CVE-2026-145676",
     "CVE-2026-145673",
@@ -207,17 +217,7 @@
     "CVE-2026-53858",
     "CVE-2026-53849",
     "CVE-2026-53846",
-    "CVE-2026-53853",
-    "CVE-2026-53857",
-    "CVE-2026-53855",
-    "GHSA-6jcq-6546-qrrw",
-    "GHSA-8ccj-p46r-jwqq",
-    "GHSA-29w3-p9w9-wc47",
-    "GHSA-jxcw-qp4h-6jfq",
-    "GHSA-7qw2-w5rc-37x2",
-    "GHSA-f44v-7qgw-9gh9",
-    "GHSA-gcq3-mfvh-3x25",
-    "GHSA-p75f-6fp4-p57w"
+    "CVE-2026-53853"
   ],
   "weeklyPickSlugs": [
     "google-analytics-mcp"

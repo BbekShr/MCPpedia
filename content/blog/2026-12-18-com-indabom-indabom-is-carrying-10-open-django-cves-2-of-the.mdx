@@ -1,0 +1,40 @@
+---
+title: "com.indabom/indabom is carrying 10 open Django CVEs, 2 of them critical"
+description: "One MCP server has accumulated a year of unpatched Django security advisories, including a critical SQL injection and an admin permission bypass."
+hook: "com.indabom/indabom has 10 open Django CVEs on file, 2 critical and 8 high, with the oldest dating back over a year to December 2025."
+date: "2026-12-18"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+One server in our catalog, [com.indabom/indabom](/s/com-indabom-indabom), is currently carrying 10 open Django CVEs, including 2 critical and 8 high severity issues, with advisory dates stretching from December 2025 to December 2026. That is not a single bad patch cycle. That is a year of upstream Django security fixes the server's dependency pin never picked up.
+
+<KeyFindings>
+- com.indabom/indabom (135 GitHub stars) has 10 open Django advisories on file: 2 critical, 8 high.
+- The most serious is CVE-2026-132092, a critical SQL injection in Django's `range` and `in` lookups, alongside CVE-2026-4277, a critical permission-check bypass in admin inline forms.
+- The oldest unresolved advisory, CVE-2025-64460, was published over a year ago on 2025-12-02, which tells you how long Django has gone unpatched here.
+</KeyFindings>
+
+<StatGrid>
+<Stat value="10" label="Open CVEs" detail="All on one server" />
+<Stat value="2" label="Critical" detail="SQL injection + admin bypass" />
+<Stat value="135" label="GitHub Stars" detail="com.indabom/indabom" />
+</StatGrid>
+
+## The two critical issues
+
+**CVE-2026-132092** is SQL injection in Django's `range` and `in` lookups, triggered by queries involving aliases or key transforms that contain percent signs. It affects Django 6.1 before 6.1.4, 6.0 before 6.0.11, and 5.2 before 5.2.20. If the server builds any filter from user-supplied field names or aliases, this is a direct path to database compromise.
+
+**CVE-2026-4277** (PYSEC-2026-52) is a permission bypass: add permissions on inline model instances were never validated when a `POST` request to `GenericInlineModelAdmin` was forged. It hits Django 6.0 before 6.0.4, 5.2 before 5.2.13, and 4.2 before 4.2.30. Any admin surface using generic inlines is exposed to unauthorized record creation.
+
+## The high severity cluster
+
+Two of the high issues touch GeoDjango and can reach further than they look. **CVE-2026-124827** lets `RasterField` create files at attacker-controlled paths through the `name` parameter, and depending on the raster driver in use, the description notes this could enable remote code execution. **CVE-2026-15307** is related: GeoDjango spatial lookups pass untrusted input straight into `GDALRaster`, which can trigger file writes and outbound requests, including through a filter string typed into the Django admin changelist by a staff user with only view permission.
+
+The rest are denial-of-service bugs, five of them: slow Unicode normalization in `URLField.to_python()` (CVE-2026-25673), an XML deserializer with bad algorithmic complexity (CVE-2025-64460), a `Truncator` bug triggered by unmatched HTML end tags (CVE-2026-1285), duplicate-header handling in `ASGIRequest` (CVE-2025-14550), and a `Content-Length` gap that lets ASGI requests bypass `DATA_UPLOAD_MAX_MEMORY_SIZE` entirely (CVE-2026-33034). One more, CVE-2026-3902, lets a remote caller spoof headers by exploiting how `ASGIRequest` maps hyphenated and underscored header names to the same value, which matters if any downstream logic trusts header-based decisions.
+
+<Callout type="warning">
+If you run com.indabom/indabom, or vendor its code, check its `requirements.txt` or lockfile for the pinned Django version now. Every one of these 10 CVEs is fixed in a corresponding patch release on the 6.1, 6.0, 5.2, or 4.2 line. There is no workaround for the SQL injection or the admin permission bypass beyond upgrading.
+</Callout>
+
+I don't have visibility into whether the maintainer has a fix in progress. What I can see is the advisory trail, and it shows a dependency that has fallen a year behind on security patches while new CVEs kept landing on top of it. If you depend on this server, pin a patched Django version yourself rather than waiting on an upstream bump.
