@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-19-security-alert-critical-vite-rce-and-four-django-cves-hit-tw",
+    "title": "Security alert: critical Vite RCE and four Django CVEs hit two MCP servers",
+    "description": "A critical Vite dev-server RCE affects android-agent, and indabom carries four Django CVEs including two critical SQL injection bugs.",
+    "hook": "android-agent carries a critical Vite dev-server RCE (CVE-2026-140097), and indabom carries 4 separate Django CVEs, 2 of them critical SQL injection bugs, all fixable with one Django upgrade.",
+    "date": "2026-12-19",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-18-com-indabom-indabom-is-carrying-10-open-django-cves-2-of-the",
     "title": "com.indabom/indabom is carrying 10 open Django CVEs, 2 of them critical",
     "description": "One MCP server has accumulated a year of unpatched Django security advisories, including a critical SQL injection and an admin permission bypass.",

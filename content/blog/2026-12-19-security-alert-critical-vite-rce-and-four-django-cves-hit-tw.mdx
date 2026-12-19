@@ -1,0 +1,50 @@
+---
+title: "Security alert: critical Vite RCE and four Django CVEs hit two MCP servers"
+description: "A critical Vite dev-server RCE affects android-agent, and indabom carries four Django CVEs including two critical SQL injection bugs."
+hook: "android-agent carries a critical Vite dev-server RCE (CVE-2026-140097), and indabom carries 4 separate Django CVEs, 2 of them critical SQL injection bugs, all fixable with one Django upgrade."
+date: "2026-12-19"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+Two servers in the catalog carry fresh CVEs this week, and three of the five advisories are rated critical. If you run either one, the fix is a dependency bump, not a config change.
+
+<KeyFindings>
+- [android-agent](/s/io-github-ghost-in-the-droid-android-agent) (445 stars) carries CVE-2026-140097, a critical Vite dev-server RCE that only bites if the dev server is exposed to the network with `--host`.
+- [indabom](/s/com-indabom-indabom) (135 stars) carries four separate Django CVEs published between September and November 2025, two critical SQL injection bugs and two high-severity issues.
+- All four Django CVEs trace back to the same pattern: dictionary expansion (`**kwargs`) passed into QuerySet methods, so one upgrade path fixes all of them.
+</KeyFindings>
+
+## CVE-2026-140097: Vite dev server RCE in android-agent
+
+[android-agent](/s/io-github-ghost-in-the-droid-android-agent) is flagged for a critical vulnerability in Vite's dev server. The bug sits in Vite's resolver plugin, specifically the `__vite-browser-external:` and `__vite-optional-peer-dep:` virtual modules, which can be abused by an HTTP request to achieve arbitrary code execution.
+
+The catch: this only matters if the dev server is reachable over the network. If you start Vite with `--host` or set `server.host` in config, you are exposed. A default local-only dev server is not affected.
+
+<Callout type="warning">If you run android-agent's dev server with `--host` on a shared or cloud machine, stop and upgrade Vite before restarting it. A network-exposed dev server with this flaw is a direct path to code execution for anyone who can reach the port.</Callout>
+
+## Four Django CVEs in indabom
+
+[indabom](/s/com-indabom-indabom) depends on Django, and four advisories landed against its Django version over the past few months:
+
+### 1. CVE-2025-64459 (critical, PYSEC-2025-108)
+
+SQL injection in `QuerySet.filter()`, `QuerySet.exclude()`, `QuerySet.get()`, and `Q()` when a crafted dictionary is expanded into the `_connector` argument. Fixed in Django 5.2.8, 5.1.14, and 4.2.26.
+
+### 2. CVE-2025-59681 (critical, PYSEC-2025-106)
+
+SQL injection in column aliases via `annotate()`, `alias()`, `aggregate()`, and `extra()` on MySQL and MariaDB, again through crafted `**kwargs` dictionary expansion. Fixed in 5.2.7, 5.1.13, 4.2.25.
+
+### 3. CVE-2025-64458 (high, PYSEC-2025-107)
+
+A denial-of-service path: slow NFKC normalization on Windows lets a large number of Unicode characters in redirect inputs (`HttpResponseRedirect`, `HttpResponsePermanentRedirect`, `django.shortcuts.redirect`) stall the process. Fixed in 5.2.8, 5.1.14, 4.2.26.
+
+### 4. CVE-2025-57833 (high, PYSEC-2025-105)
+
+SQL injection in column aliases through `FilteredRelation` used inside `annotate()` or `alias()`, same crafted-dictionary pattern. Fixed in 5.2.6, 5.1.12, 4.2.24.
+
+All four share one root cause: Django's query-building methods accept `**kwargs`, and if an attacker controls the keys in that dictionary, they can smuggle SQL or an oversized connector string into the query. None of the advisories say whether indabom actually exposes attacker-controlled dictionaries to these call sites, so I can't tell you if it's exploitable in practice. I can tell you the fix is the same for all four: upgrade Django to at least 5.2.8, 5.1.14, or 4.2.26, whichever series indabom tracks.
+
+Both of the affected packages here are third-party, Vite and Django, not code either server's maintainers wrote. That's worth remembering when you triage: an MCP server's score reflects more than its own code, it inherits every CVE in its dependency tree.
+
+If you run indabom, check its Django version now and upgrade to 5.2.8, 5.1.14, or 4.2.26 before doing anything else with it.
