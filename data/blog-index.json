@@ -1,5 +1,29 @@
 [
   {
+    "slug": "2026-12-22-ai-botdirectory-botdirectory-lets-your-client-search-agent-p",
+    "title": "ai.botdirectory/botdirectory Lets Your Client Search Agent Prompts Directly",
+    "description": "This week's pick searches and submits agent prompts from botdirectory.ai via MCP; plus a Django SQL injection to patch and why only 4% of servers list a tool.",
+    "hook": "Only 3,801 of the catalog's 98,975 active servers (4%) have a tool listed on their MCPpedia page.",
+    "date": "2026-12-22",
+    "tags": [
+      "weekly",
+      "server-pick",
+      "security"
+    ],
+    "category": "weekly-roundup",
+    "featuredServers": [
+      "ai-botdirectory-botdirectory",
+      "google-analytics-mcp",
+      "codex-castor",
+      "kaiju",
+      "io-github-ghost-in-the-droid-android-agent",
+      "com-indabom-indabom",
+      "trudi",
+      "trustgate"
+    ],
+    "readingTime": 4
+  },
+  {
     "slug": "2026-12-19-security-alert-critical-vite-rce-and-four-django-cves-hit-tw",
     "title": "Security alert: critical Vite RCE and four Django CVEs hit two MCP servers",
     "description": "A critical Vite dev-server RCE affects android-agent, and indabom carries four Django CVEs including two critical SQL injection bugs.",

@@ -1,0 +1,60 @@
+---
+title: "ai.botdirectory/botdirectory Lets Your Client Search Agent Prompts Directly"
+description: "This week's pick searches and submits agent prompts from botdirectory.ai via MCP; plus a Django SQL injection to patch and why only 4% of servers list a tool."
+hook: "Only 3,801 of the catalog's 98,975 active servers (4%) have a tool listed on their MCPpedia page."
+date: "2026-12-22"
+tags: ["weekly","server-pick","security"]
+category: "weekly-roundup"
+featuredServers: ["ai-botdirectory-botdirectory","google-analytics-mcp","codex-castor","kaiju","io-github-ghost-in-the-droid-android-agent","com-indabom-indabom","trudi","trustgate"]
+---
+The one thing worth installing this week is ai.botdirectory/botdirectory, an MCP server that lets Claude or Cursor search, fetch, and submit ready-to-use AI agent prompts from botdirectory.ai without you ever opening the site in a browser tab.
+
+<KeyFindings>
+- ai.botdirectory/botdirectory scores 74/100 and ships 7 genuine tools for searching, reading, and submitting agent prompts hosted on botdirectory.ai.
+- 62 critical or high advisories landed on 15 active servers this week, and com.indabom/indabom alone carries 4 critical issues, the worst a Django SQL injection fixed in 5.2.20.
+- Only 3,801 of the catalog's 98,975 active servers (4%) have even one tool listed on their MCPpedia page, so most of the registry is still a black box before you install it.
+</KeyFindings>
+
+## ai.botdirectory/botdirectory
+
+If you've ever gone looking for a ready-made agent prompt, you know the routine: open botdirectory.ai in a browser, search, copy the prompt text, paste it into your own config. This server collapses that into a conversation. You ask Claude to find a bot for a task, it calls the directory's own API, and you get back prompt text and metadata without leaving your client.
+
+The tool list here reads like real callable tools, not scraped doc headings, so I'll name them. `search_bots` searches and filters listings by keyword, category, or integration. `get_bot` pulls the full detail for one listing by slug, including the full prompt text. `list_categories` lists valid categories and top integrations so you know what to filter on before you search. `get_updates` is a cursor-based sync tool for pulling newly added bots on a recurring basis. `submit_bot` opens a public GitHub pull request to add a new bot, and `submit_bot_review` posts feedback on an existing listing — both of the submit tools need an API key even though the server as a whole doesn't require one for read access.
+
+Install it if you build or curate agent prompts and want your client to query botdirectory.ai directly instead of hand-copying text. Skip it if you don't use that site, or if what you actually want is a tool-calling agent rather than a library of prompt templates — this server's seven tools are all about the directory itself, not about running the bots it lists.
+
+<ServerCardMini slug="ai-botdirectory-botdirectory" name="ai.botdirectory/botdirectory" score="74" tools="7" />
+
+There's no install config published for this one, so set it up from the [server page](/s/ai-botdirectory-botdirectory) rather than guessing at the JSON yourself.
+
+### Also worth a look
+
+[Google Analytics MCP](/s/google-analytics-mcp) is the heavyweight here: 4,030 stars, a 77 score, and 13 tools that let Claude or Gemini query GA4 reports, realtime data, and account/property info through the Admin and Data APIs, over stdio or as a multi-tenant HTTP server with OAuth. [Codex Castor](/s/codex-castor) is smaller (150 stars, score 73, 2 tools) but solves a specific annoyance: a zero-dependency async server and live Monitor app for watching long Codex CLI runs from Antigravity without spending tokens on chat-style status checks.
+
+## What to patch
+
+62 critical or high advisories landed on active servers this week — 13 critical, 49 high, spread across 15 servers. Here they are, from most to least widely used.
+
+[Kaiju](/s/kaiju) (4,779 stars) has 1 high advisory, CVE-2021-40978, a Python dependency issue with a fix available in 1.2.3.
+
+[io.github.ghost-in-the-droid/android-agent](/s/io-github-ghost-in-the-droid-android-agent) (446 stars) has 1 critical: CVE-2026-140097, a Vite development server that's reachable over the network and permits remote code execution. Fixed in 8.3.7.
+
+[com.indabom/indabom](/s/com-indabom-indabom) (135 stars) is the worst of the bunch: 4 critical and 10 high, 14 of them with fixes already published. The one to act on first is CVE-2026-132092, a Django SQL injection in range and `in` lookups involving percent signs, fixed in Django 5.2.20. Two more critical advisories here are also Django version issues, fixed in 4.2.25 and 4.2.26 — worth a single Django upgrade pass rather than patching advisory by advisory.
+
+[Trudi](/s/trudi) (77 stars) has 1 high advisory, CVE-2026-59719: oversized images sent to vLLM can exhaust server memory and disrupt service. Fixed in 0.25.0.
+
+[TrustGate](/s/trustgate) (62 stars) has 1 critical and 10 high, all with fixes. Nearly all of them name PyJWT: CVE-2026-102268 lets a whitespace- or line-ending-mutated PEM public key slip past the guard meant to stop HS/asymmetric key confusion, and a related advisory shows HS256/384/512 verification accepting an empty HMAC key via a JWK, which together enable token forgery. Fix is PyJWT 2.14.0 (one older issue in the chain is fixed as far back as 2.13.0).
+
+<Callout type="warning">If you run com.indabom/indabom, prioritize the Django upgrade to 5.2.20. SQL injection in a widely-used ORM lookup is the kind of bug that gets scanned for automatically.</Callout>
+
+## One number
+
+3,801 of the 98,975 active servers in the catalog — 4% — have at least one tool listed on their MCPpedia page.
+
+I think this is the more useful number than any star count this week. When you search the catalog for a server, you're mostly choosing between a tagline and a description, not a tool list, because the overwhelming majority of entries don't have one on record. That's not necessarily a sign the server is bad; a lot of this is incomplete README scraping or servers too new to have been processed. But it does mean that when a server does have a trustworthy tool list, like this week's pick, that's a real signal worth weighting, not a given.
+
+<StatGrid>
+<Stat value="4%" label="of active servers have a tool listed" />
+</StatGrid>
+
+If you run com.indabom/indabom, patch Django to 5.2.20 this week; everyone else, go try ai.botdirectory/botdirectory's `search_bots` tool before you next copy-paste a prompt by hand.
