@@ -1,0 +1,44 @@
+---
+title: "EverOS: two high-severity path traversal CVEs in 2026, fix is 1.2.1"
+description: "EverOS, an MCP server with 14,163 GitHub stars, had two separate high-severity path traversal bugs in 2026; upgrading to 1.2.1 fixes both."
+hook: "EverOS, an MCP server with 14,163 stars, had two high-severity path traversal CVEs in 2026 (CVE-2026-58499 and CVE-2026-115875); upgrade to 1.2.1 to fix both."
+date: "2026-12-24"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+## Two high-severity path traversal bugs in one server
+
+Two CVEs landed against [EverOS](/s/io-github-evermind-ai-everos) in the last six months, and both are the same class of bug: user-supplied text gets joined into a filesystem path without checking for `../`. EverOS has 14,163 GitHub stars and is not archived, so this is a widely-installed server, not an edge case.
+
+<KeyFindings>
+- Two separate high-severity path traversal CVEs hit EverOS in 2026: CVE-2026-58499 (June) in the memory-add endpoint, and CVE-2026-115875 (December) in knowledge document upload.
+- The December bug affects every EverOS release except 1.1.4 — the fix is 1.2.1, so most installs are exposed until upgraded.
+- The June bug only affects 1.0.0 and earlier, meaning it was already fixed before the December disclosure, but anyone still pinned to 1.0.0 is exposed to both.
+</KeyFindings>
+
+## CVE-2026-115875: document upload path traversal
+
+Severity: **high**.
+
+The knowledge document upload and replace endpoints took the filename the client sent and used it directly to build the storage path for the uploaded file. There was no check for `..` or a leading `/`. A malicious filename could push the write outside the intended document directory, to anywhere the server process has write access.
+
+Affected: every EverOS release except `1.1.4`. The advisory doesn't spell out why `1.1.4` alone was spared, but the practical takeaway is the same regardless: don't assume your current version is safe just because it's recent.
+
+**Fix: upgrade to EverOS 1.2.1.** If you run EverOS as an MCP server with any document-upload tool exposed to an agent, this is not optional. An agent that can be steered into supplying a crafted filename, directly or through a prompt injection in a document it's processing, can use this to write files outside the document store.
+
+## CVE-2026-58499: memory-add path traversal via sender_id
+
+Severity: **high**.
+
+This one is in `POST /api/v1/memory/add`. During user-memory extraction, the per-message `sender_id` field is used as the `owner_id` and joined into the path where the extracted episode is saved as a Markdown file. Unlike `app_id` and `project_id`, which already enforced path-safe values, `sender_id` wasn't validated. A `sender_id` containing `../` sequences could redirect the write outside the configured memory directory.
+
+Affected: EverOS 1.0.0 and earlier. This was disclosed back in June and is already fixed in later releases, so if you've upgraded past 1.0.0 for any reason you're likely already covered for this one. I'd still check your running version explicitly rather than assume.
+
+<Callout type="warning">If you're running any EverOS version other than 1.2.1, you have at least one of these two path traversal bugs. Upgrade to 1.2.1 and confirm it, don't just assume a recent-looking version number means you're current.</Callout>
+
+## What this says about the codebase
+
+Two unrelated endpoints, same root cause: an identifier from the request body treated as trustworthy and joined straight into a filesystem path. The June advisory even notes that `app_id` and `project_id` already had path-safe validation at the time `sender_id` didn't. That's a sign the validation wasn't applied consistently across the codebase, which makes me less confident the next endpoint added to EverOS will get it right by default.
+
+Check your running EverOS version now. If it isn't 1.2.1, upgrade before doing anything else with it.

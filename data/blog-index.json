@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-24-everos-two-high-severity-path-traversal-cves-in-2026-fix-is-",
+    "title": "EverOS: two high-severity path traversal CVEs in 2026, fix is 1.2.1",
+    "description": "EverOS, an MCP server with 14,163 GitHub stars, had two separate high-severity path traversal bugs in 2026; upgrading to 1.2.1 fixes both.",
+    "hook": "EverOS, an MCP server with 14,163 stars, had two high-severity path traversal CVEs in 2026 (CVE-2026-58499 and CVE-2026-115875); upgrade to 1.2.1 to fix both.",
+    "date": "2026-12-24",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-22-ai-botdirectory-botdirectory-lets-your-client-search-agent-p",
     "title": "ai.botdirectory/botdirectory Lets Your Client Search Agent Prompts Directly",
     "description": "This week's pick searches and submits agent prompts from botdirectory.ai via MCP; plus a Django SQL injection to patch and why only 4% of servers list a tool.",

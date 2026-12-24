@@ -18,6 +18,8 @@
     "is MCP server safe security risks"
   ],
   "publishedCveIds": [
+    "CVE-2026-115875",
+    "CVE-2026-58499",
     "CVE-2026-140097",
     "CVE-2025-64459",
     "CVE-2025-64458",
@@ -215,9 +217,7 @@
     "CVE-2026-55447",
     "CVE-2026-55446",
     "CVE-2026-55255",
-    "GHSA-mrvx-jmjw-vggc",
-    "GHSA-xcqx-9jf5-w339",
-    "CVE-2026-0755"
+    "GHSA-mrvx-jmjw-vggc"
   ],
   "weeklyPickSlugs": [
     "ai-botdirectory-botdirectory",
