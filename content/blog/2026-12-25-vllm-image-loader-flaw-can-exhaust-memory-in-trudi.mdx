@@ -1,0 +1,36 @@
+---
+title: "vLLM Image Loader Flaw Can Exhaust Memory in Trudi"
+description: "A high-severity vLLM vulnerability lets oversized images crash API workers in Trudi; here's what to check before your next upload."
+hook: "CVE-2026-59719 is a high-severity vLLM bug where a single oversized image can exhaust server memory and crash the API worker, affecting MCP server Trudi (132 GitHub stars)."
+date: "2026-12-25"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+One high-severity advisory landed this week against an MCP server in our catalog, and it's worth your attention if you're running image-handling workloads: [Trudi](/s/trudi), which wraps vLLM's multimodal pipeline, can have its host memory exhausted by a single oversized image.
+
+<KeyFindings>
+- CVE-2026-59719 is rated high severity and affects [Trudi](/s/trudi) (132 GitHub stars), which builds on vLLM's multimodal image loader.
+- The bug is a missing pixel-dimension limit: Pillow decodes an image's full pixel grid before any size check runs, so a small encoded file can still force a huge memory allocation.
+- There is one advisory in this batch, and the practical response is the same for anyone running vLLM-based multimodal inference: patch or add your own dimension limit before accepting untrusted images.
+</KeyFindings>
+
+## CVE-2026-59719: vLLM image loader memory exhaustion
+
+**Severity: High.** **Affected: [Trudi](/s/trudi)** (132 stars, not archived).
+
+The vulnerability sits in how vLLM's multimodal loader handles incoming images. It opens the file with Pillow and moves straight into normalization and pixel decoding without checking the image's dimensions against any limit. That ordering is the problem. A compressed file can be tiny on disk and still unpack into an enormous pixel grid at decode time, because compression ratios for things like PNGs can be extreme. The advisory doesn't give an exact memory multiplier, but the mechanism is well understood: decoding can allocate far more memory than the encoded file occupies on disk.
+
+If your deployment accepts user-supplied images, as Trudi's design implies, a single malicious upload can push the API worker's memory past what the host can give it. When that happens, the worker gets killed, and any other requests it was serving go down with it. That's a denial-of-service path, not a data-exposure one. I'd still call this worth prioritizing because it does not require authentication beyond whatever gets you to the image-upload endpoint in the first place, and because a one-request trigger is cheap for an attacker to send repeatedly.
+
+### What to do
+
+If you're running Trudi or anything built on the same vLLM multimodal loader, check for a patched release before this goes further. If a fix isn't available yet, add your own guard in front of the upload path: reject images above a sane pixel-dimension ceiling before they reach the decoder, not after. Checking file size on disk is not sufficient, since the whole issue is that disk size and decoded size can diverge wildly.
+
+<Callout type="warning">If you operate a vLLM-based multimodal server that accepts images from outside users, put a pixel-dimension check in front of the decoder today. Don't wait for the upstream patch if your endpoint is internet-facing.</Callout>
+
+## What this batch doesn't tell us
+
+This is a single advisory, so I can't give you a trend line this week. I don't have exploitation data either, so I can't tell you whether this is being actively used against real deployments or was caught through review. Treat it as a confirmed weakness with a known trigger, not a confirmed attack.
+
+Check whether your MCP stack touches vLLM's multimodal image path, and if it does, verify there's a dimension limit in front of the decoder before you take another untrusted image upload.

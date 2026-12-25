@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-25-vllm-image-loader-flaw-can-exhaust-memory-in-trudi",
+    "title": "vLLM Image Loader Flaw Can Exhaust Memory in Trudi",
+    "description": "A high-severity vLLM vulnerability lets oversized images crash API workers in Trudi; here's what to check before your next upload.",
+    "hook": "CVE-2026-59719 is a high-severity vLLM bug where a single oversized image can exhaust server memory and crash the API worker, affecting MCP server Trudi (132 GitHub stars).",
+    "date": "2026-12-25",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-24-everos-two-high-severity-path-traversal-cves-in-2026-fix-is-",
     "title": "EverOS: two high-severity path traversal CVEs in 2026, fix is 1.2.1",
     "description": "EverOS, an MCP server with 14,163 GitHub stars, had two separate high-severity path traversal bugs in 2026; upgrading to 1.2.1 fixes both.",
