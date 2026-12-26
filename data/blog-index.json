@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-26-critical-pnpm-path-traversal-bug-hits-5-mcp-servers-plus-two",
+    "title": "Critical pnpm path-traversal bug hits 5 MCP servers, plus two mcp-remote CVEs on one 918-star server",
+    "description": "A critical pnpm v12 install bug affects 5 cataloged MCP servers, and Godot MCP Native carries two separate high-severity mcp-remote advisories.",
+    "hook": "One critical pnpm v12 path-traversal CVE affects 5 MCP servers, and the 918-star Godot MCP Native carries 2 separate high-severity mcp-remote CVEs.",
+    "date": "2026-12-26",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-25-vllm-image-loader-flaw-can-exhaust-memory-in-trudi",
     "title": "vLLM Image Loader Flaw Can Exhaust Memory in Trudi",
     "description": "A high-severity vLLM vulnerability lets oversized images crash API workers in Trudi; here's what to check before your next upload.",

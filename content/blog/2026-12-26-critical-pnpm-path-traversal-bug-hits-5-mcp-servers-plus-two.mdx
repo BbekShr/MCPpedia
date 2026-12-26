@@ -1,0 +1,38 @@
+---
+title: "Critical pnpm path-traversal bug hits 5 MCP servers, plus two mcp-remote CVEs on one 918-star server"
+description: "A critical pnpm v12 install bug affects 5 cataloged MCP servers, and Godot MCP Native carries two separate high-severity mcp-remote advisories."
+hook: "One critical pnpm v12 path-traversal CVE affects 5 MCP servers, and the 918-star Godot MCP Native carries 2 separate high-severity mcp-remote CVEs."
+date: "2026-12-26"
+tags: ["security","cve","advisory"]
+category: "security-alert"
+featuredServers: []
+---
+Five MCP servers in the catalog pull in a vulnerable pnpm v12 install path, and one 918-star server carries two separate high-severity advisories in the same dependency. Here is what I found going through this week's security feed.
+
+<KeyFindings>
+- One critical CVE (CVE-2026-145650) touches 5 cataloged servers through a shared pnpm v12 install path, with no severity below critical in that group.
+- [Godot MCP Native](/s/godot-mcp-native), a 918-star server, carries 2 separate high-severity CVEs (CVE-2026-51995 and CVE-2026-52001), both in its mcp-remote dependency.
+- [Ogham Mcp](/s/ogham-mcp), a 120-star server, is flagged for a LiteLLM semantic-cache bug (CVE-2026-89032) that can leak one tenant's cached responses to another.
+</KeyFindings>
+
+## The critical one: pnpm v12 path traversal (CVE-2026-145650)
+
+This is the advisory I'd act on first. On the Rust install path in pnpm v12, a dependency's `package.json` `version` string gets copied straight into the global-virtual-store slot directory, with no check for path traversal. If a project has `enable-global-virtual-store=true` and runs a fresh or resolving install (`pnpm install` with no or a stale lockfile, `pnpm add`, `pnpm update`), an attacker-published tarball or git dependency with a manifest version like `"../../../../../../tmp/PWNED"` can write files outside the store entirely.
+
+Five servers in MCPpedia are flagged for this: [Mcp Chat](/s/mcp-chat) (197 stars), [Monet](/s/monet) (286 stars), [io.github.erickkkyt/beatdesign](/s/io-github-erickkkyt-beatdesign) (405 stars), [io.github.SAP/fiori-mcp-server](/s/io-github-sap-fiori-mcp-server-sap) (165 stars), and [1flowbase](/s/1flowbase) (295 stars). None are archived.
+
+<Callout type="warning">If you build or deploy any of these five servers, check whether `enable-global-virtual-store` is set in your pnpm config before your next install. If it is, I would turn it off or pin pnpm to a version where this is patched until you've confirmed the fix, since the trigger is just an ordinary install of a malicious dependency.</Callout>
+
+## mcp-remote: two advisories, one server
+
+[Godot MCP Native](/s/godot-mcp-native) is the biggest server in this batch at 918 stars, and it has two open advisories tied to its mcp-remote dependency. CVE-2026-51995 covers versions 0.1.32 through 0.1.38: the OAuth authorization-server metadata handling in `authorization-server-metadata.ts` and `utils.ts` can be used for blind SSRF, letting a remote attacker pull information out of the server's network context. CVE-2026-52001 covers the wider 0.1.18 through 0.1.38 range: the SSE transport's `eventSourceInit` fetch wrapper in `utils.ts` has a bearer-token origin-binding claim that the advisory flags as needing validity review.
+
+Both are rated high, not critical, but I'd treat a server with two separate findings in the same dependency as a priority to re-check against whatever mcp-remote version it's currently pinned to.
+
+## LiteLLM: cross-tenant cache leakage (CVE-2026-89032)
+
+[Ogham Mcp](/s/ogham-mcp) is affected by a tenant-isolation bug in LiteLLM before 1.101.0-rc.1. A metadata key mismatch between the semantic-cache tenant-scope check and the metadata-variable lookup means an authenticated user holding a valid virtual key can submit a semantically similar prompt against routes like `/v1/responses` or `/bedrock/*` and get back another tenant's cached response, including any personal data in it. This one is rated high because it needs an authenticated key, not an open network path, but it's still a direct data leak between customers.
+
+## What to check now
+
+If you run any of the eight servers named above, check your pinned dependency versions against the ranges in each advisory before your next deploy. I can't tell from this data whether patched versions are already available for every case, so verify directly against the pnpm, mcp-remote, and LiteLLM upstream release notes rather than assuming.
