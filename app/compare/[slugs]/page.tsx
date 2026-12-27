@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { createPublicClient } from '@/lib/supabase/public'
+import { fetchRow } from '@/lib/fetch-row'
 import ScoreCard from '@/components/ScoreCard'
 import HealthBadge from '@/components/HealthBadge'
 import Link from 'next/link'
@@ -168,13 +169,14 @@ export async function generateMetadata({
 
   const supabase = createPublicClient()
   const results = await Promise.all(
-    slugs.map(s =>
-      supabase.from('servers').select('name, tagline, score_total').eq('slug', s).single()
-    )
+    slugs.map(s => fetchRow<Pick<Server, 'name' | 'score_total'>>(
+      () => supabase.from('servers').select('name, tagline, score_total').eq('slug', s).single(),
+      'compare metadata',
+    ))
   )
   const servers = results.map((r, i) => ({
-    name: r.data?.name || slugs[i],
-    score: r.data?.score_total || 0,
+    name: r?.name || slugs[i],
+    score: r?.score_total || 0,
   }))
 
   const title = `${servers.map(s => s.name).join(' vs ')} - MCP Server Comparison`
@@ -214,13 +216,14 @@ export default async function ComparePage({
 
   const supabase = createPublicClient()
   const results = await Promise.all(
-    slugs.map(s =>
-      supabase.from('servers').select(COMPARE_SERVER_FIELDS).eq('slug', s).single()
-    )
+    slugs.map(s => fetchRow(
+      () => supabase.from('servers').select(COMPARE_SERVER_FIELDS).eq('slug', s).single(),
+      'compare page',
+    ))
   )
-  if (results.some(r => !r.data)) notFound()
+  if (results.some(r => !r)) notFound()
 
-  const servers = results.map(r => r.data as Server)
+  const servers = results.map(r => r as unknown as Server)
   const n = servers.length
 
   // Verdict: top scorer wins; tie if top two are within 5 points
