@@ -14,11 +14,15 @@ config({ path: '.env.local' })
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
-import { crossesIndexFloor, revalidatePaths } from './lib/revalidate'
+import { revalidatePaths } from './lib/revalidate'
+import { hasAdoption } from '../lib/seo'
 import { isDeniedNpmPackage, isImplausibleDownloadCount } from '../lib/npm-package-denylist'
 import { npmPackageBelongsToRepo } from '../lib/npm-ownership'
 
 const supabase = createAdminClient('bot-update-metadata')
+
+/** Changed pages to collect before asking the site to rebuild them. */
+const REVALIDATE_BATCH = 10
 
 function computeHealth(pushedAt: string | null, archived: boolean): string {
   if (archived) return 'archived'
@@ -63,7 +67,7 @@ async function main() {
   while (true) {
     const { data: batch, error: batchError } = await supabase
       .from('servers')
-      .select('id, slug, github_url, github_stars, npm_package, is_archived, license')
+      .select('id, slug, github_url, github_stars, npm_package, npm_weekly_downloads, is_archived, license')
       .not('github_url', 'is', null)
       // Stalest-first, not id-first: this loop does not reliably finish in one
       // run (GitHub-hosted runners hard-cap a job at 6h, and the catalog has
@@ -195,7 +199,11 @@ async function main() {
     }
 
     const newStars = attribution.attribute ? repo.stargazers_count : 0
-    if (crossesIndexFloor(server.github_stars, newStars)) crossedFloor.push(`/s/${server.slug}`)
+    const crossed = hasAdoption(server) !== hasAdoption({
+      ...server,
+      github_stars: newStars,
+      npm_weekly_downloads: downloads,
+    })
 
     const updates: Record<string, unknown> = {
       github_stars: newStars,
@@ -227,6 +235,10 @@ async function main() {
       errors++
     } else {
       updated++
+      // Pages whose indexability just changed must not keep an old robots tag.
+      // Sent as we go: this run usually hits the 6h job limit before its end.
+      if (crossed) crossedFloor.push(`/s/${server.slug}`)
+      if (crossedFloor.length >= REVALIDATE_BATCH) await revalidatePaths(crossedFloor.splice(0))
     }
 
     // Rate limit
@@ -239,7 +251,6 @@ async function main() {
 
   run.addProcessed(servers.length)
   run.addUpdated(updated)
-  // Pages whose indexability just changed must not keep a 30-day-old robots tag.
   await revalidatePaths(crossedFloor)
 
   run.setSummary({ updated, errors, starsWithheld })

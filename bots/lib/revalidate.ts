@@ -3,7 +3,7 @@
  * star write needs it.
  *
  * /s/<slug> caches its metadata for 30 days, and whether that metadata says
- * `noindex` depends on GitHub stars (lib/seo.tsx). The sitemap re-reads stars
+ * `noindex` depends on GitHub stars and own-package downloads (lib/seo.tsx). The sitemap re-reads stars
  * daily. So a server that crosses the star floor would sit in the sitemap while
  * its cached page still says noindex, or the reverse, until the cache expires.
  * The bots that write stars call this for the slugs that crossed.

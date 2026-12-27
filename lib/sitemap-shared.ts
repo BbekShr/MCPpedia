@@ -3,7 +3,7 @@ import { getAllBlogPosts } from './blog'
 import { getAllGuides } from './mdx'
 import { getAllSkills } from './skills'
 import { getComparisonPairs } from './comparison-pairs'
-import { isServerIndexable, INDEX_MIN_STARS, type IndexableServerFields } from './seo'
+import { isServerIndexable, INDEX_MIN_STARS, INDEX_MIN_WEEKLY_DOWNLOADS, type IndexableServerFields } from './seo'
 
 export const SERVER_CHUNK_SIZE = 10000
 
@@ -153,8 +153,12 @@ export function buildStaticEntries(): SitemapEntry[] {
 //
 // `has_description` is the generated column added by the same migration: it
 // stores `btrim(coalesce(description,'')) <> ''`, i.e. the predicate's own trim
-// semantics, so the filter matches the gate exactly without downloading the
+// semantics, so that clause matches the gate exactly without downloading the
 // description text of every candidate row on every render.
+//
+// The downloads clause is deliberately wider than the gate: whether a package is
+// the server's own is decided in TypeScript, so some rows come back only to be
+// dropped by `push()`. Shards are therefore sized by rows scanned, not emitted.
 //
 // Timed against production on 2026-12-03 with this filter: a 1,000-row page
 // and both empty seeks at position 10,000 each answer in about 0.2s.
@@ -162,6 +166,7 @@ function indexableFilter(seoColumns: boolean): string {
   const described = seoColumns ? 'has_description.is.true' : 'description.not.is.null'
   return [
     `and(github_stars.gte.${INDEX_MIN_STARS},${described})`,
+    `and(npm_weekly_downloads.gte.${INDEX_MIN_WEEKLY_DOWNLOADS},npm_package.not.is.null,${described})`,
     'review_count.gt.0',
     'community_verified.is.true',
     'publisher_verified.is.true',
@@ -247,7 +252,8 @@ type ChunkCursor = { score_total: number | null; slug: string }
 
 const PAGE = 1000
 
-const GATE_FIELDS = 'is_archived, score_total, github_stars, review_count, community_verified, publisher_verified'
+const GATE_FIELDS =
+  'is_archived, score_total, github_stars, github_url, npm_package, npm_weekly_downloads, review_count, community_verified, publisher_verified'
 
 function rowFields(seoColumns: boolean): string {
   return seoColumns
@@ -260,6 +266,9 @@ type ServerRow = {
   score_total: number | null
   is_archived?: boolean | null
   github_stars?: number | null
+  github_url?: string | null
+  npm_package?: string | null
+  npm_weekly_downloads?: number | null
   review_count?: number | null
   community_verified?: boolean | null
   publisher_verified?: boolean | null
@@ -275,6 +284,9 @@ function toGateInput(row: ServerRow): IndexableServerFields {
   return {
     description: row.has_description !== undefined ? (row.has_description ? 'x' : null) : row.description,
     github_stars: row.github_stars,
+    github_url: row.github_url,
+    npm_package: row.npm_package,
+    npm_weekly_downloads: row.npm_weekly_downloads,
     is_archived: row.is_archived,
     review_count: row.review_count,
     community_verified: row.community_verified,
@@ -386,7 +398,11 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
   }
 
   const out: SitemapEntry[] = []
+  // Rows read, including any the gate drops. `fetchCursorAt` counts positions in
+  // the same filtered set, so stopping on this keeps shards from overlapping.
+  let scanned = 0
   const push = (rows: ServerRow[]) => {
+    scanned += rows.length
     for (const s of rows) {
       // Second pass through the gate. The PostgREST filter above already
       // excluded the obvious misses; this is what makes `isServerIndexable` —
@@ -412,8 +428,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
   let slugCursor = cursor?.slug ?? ''
   let inNullTail = cursor !== null && cursor.score_total === null
 
-  while (!inNullTail && out.length < SERVER_CHUNK_SIZE) {
-    const limit = Math.min(PAGE, SERVER_CHUNK_SIZE - out.length)
+  while (!inNullTail && scanned < SERVER_CHUNK_SIZE) {
+    const limit = Math.min(PAGE, SERVER_CHUNK_SIZE - scanned)
     let query = supabase
       .from('servers')
       .select(fields)
@@ -454,8 +470,8 @@ export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry
 
   // Phase 2 — the null-score tail, ordered by slug asc, reached either by running
   // out of scored rows above or by starting inside it.
-  while (inNullTail && out.length < SERVER_CHUNK_SIZE) {
-    const limit = Math.min(PAGE, SERVER_CHUNK_SIZE - out.length)
+  while (inNullTail && scanned < SERVER_CHUNK_SIZE) {
+    const limit = Math.min(PAGE, SERVER_CHUNK_SIZE - scanned)
     let query = supabase
       .from('servers')
       .select(fields)
