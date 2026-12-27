@@ -105,7 +105,7 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED"
           # Keep this regex in sync with the protected-paths list in CLAUDE.md §5.
-          PROTECTED='^(CLAUDE\.md|AGENTS\.md|\.github/workflows/|\.env|proxy\.ts|lib/supabase/|lib/validators\.ts|lib/rate-limit\.ts|supabase/migrations/|__tests__/|lib/__tests__/)'
+          PROTECTED='^(CLAUDE\.md|AGENTS\.md|\.github/workflows/|\.env|proxy\.ts|lib/auth/|app/api/auth/|app/auth/callback/|lib/supabase/|lib/validators\.ts|lib/rate-limit\.ts|supabase/migrations/|__tests__/|lib/__tests__/)'
           VIOLATIONS=$(echo "$CHANGED" | grep -E "$PROTECTED" || true)
           if [ -n "$VIOLATIONS" ] && [ "$HUMAN_APPROVED" != "true" ]; then
             echo ""
