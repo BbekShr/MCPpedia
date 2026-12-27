@@ -48,7 +48,7 @@ old tokens stop working once Neon's cache expires.
 | `NEON_DATA_API_URL` (ends in `/neondb`, without `/rest/v1`) | yes | |
 | `NEON_ANON_KEY` | yes | |
 | `NEON_SERVICE_ROLE_KEY` | yes | yes |
-| `NEON_DATABASE_URL` (direct, not the `-pooler` host) | yes | |
+| `NEON_DATABASE_URL` (direct, not the `-pooler` host; without `channel_binding`, which the Supabase CLI rejects) | yes | |
 | `NEON_API_KEY` (refreshes the Data API schema cache) | yes | |
 
 `NEON_AUTH_BASE_URL` is public and is set in `wrangler.jsonc`.
