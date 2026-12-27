@@ -13,20 +13,9 @@ import {
 import { deriveDangerousPatternCount, deriveInjectionRisk } from '@/lib/security-columns'
 import { mergeScoresOnOsvFailure } from '@/lib/score-merge'
 import { reconcileAdvisories } from '@/lib/advisories'
+import { fetchNpmDownloads } from '@/lib/npm'
+import { revalidateServer } from '@/lib/revalidate'
 import type { Tool } from '@/lib/types'
-
-async function fetchNpmDownloads(packageName: string): Promise<number> {
-  try {
-    const res = await fetch(
-      `https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(packageName)}`
-    )
-    if (!res.ok) return 0
-    const data = await res.json()
-    return data.downloads || 0
-  } catch {
-    return 0
-  }
-}
 
 export async function POST(
   _request: Request,
@@ -111,9 +100,8 @@ export async function POST(
   }
 
   // Refresh npm downloads
-  let downloads = server.npm_weekly_downloads || 0
-  if (server.npm_package) {
-    downloads = await fetchNpmDownloads(server.npm_package)
+  const downloads = server.npm_package ? await fetchNpmDownloads(server.npm_package) : null
+  if (downloads !== null) {
     await supabase
       .from('servers')
       .update({ npm_weekly_downloads: downloads })
@@ -235,6 +223,10 @@ export async function POST(
     // closeOn rationale in lib/advisories.ts.
     await reconcileAdvisories(supabase, server.id, security.advisories, security.scan_status, 'success')
   }
+
+  // Stars, downloads and archiving decide the page's robots tag, and the scores
+  // are printed on it, so the cached copy is now out of date.
+  revalidateServer(slug)
 
   // Report the scan outcome: on a failed OSV scan the caller is looking at a
   // preserved (or CVE-blind) security component, not a fresh verdict.

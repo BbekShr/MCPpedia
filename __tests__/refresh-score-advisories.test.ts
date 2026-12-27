@@ -19,6 +19,9 @@ const { calls, authUser } = harness
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: harness.createClient }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: harness.createAdminClient }))
+// The real module calls next/cache and reads data/comparison-pairs.json off disk.
+const revalidateServer = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/revalidate', () => ({ revalidateServer }))
 vi.mock('@/lib/rate-limit', () => ({
   rateLimitUser: async () => ({ allowed: true, remaining: 29, resetAt: Date.now() + 1000 }),
 }))
@@ -115,6 +118,22 @@ describe('POST /api/server/[slug]/refresh-score — advisory reconciliation', ()
   })
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps stored downloads when npm fails, and refreshes the page', async () => {
+    scanResult.current = makeScan({})
+    harness.queued['servers:single'] = { ...SERVER_ROW, npm_package: 'a-mcp', npm_weekly_downloads: 5000 }
+    revalidateServer.mockClear()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 429 })))
+    try {
+      expect((await postRefresh()).status).toBe(200)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const writes = serversUpdated().map(c => c.args[0] as Record<string, unknown>)
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).not.toHaveProperty('npm_weekly_downloads')
+    expect(revalidateServer).toHaveBeenCalledWith('example')
   })
 
   it('closes a stale open advisory when a successful scan reports none', async () => {

@@ -16,6 +16,7 @@ import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
 import { revalidatePaths } from './lib/revalidate'
 import { hasAdoption } from '../lib/seo'
+import { fetchNpmDownloads } from '../lib/npm'
 import { isDeniedNpmPackage, isImplausibleDownloadCount } from '../lib/npm-package-denylist'
 import { npmPackageBelongsToRepo } from '../lib/npm-ownership'
 
@@ -38,19 +39,6 @@ function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
   const match = url.match(/github\.com\/([\w.-]+)\/([\w.-]+)/)
   if (!match) return null
   return { owner: match[1], repo: match[2].replace(/\.git$/, '') }
-}
-
-async function fetchNpmDownloads(packageName: string): Promise<number> {
-  try {
-    const res = await fetch(
-      `https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(packageName)}`
-    )
-    if (!res.ok) return 0
-    const data = await res.json()
-    return data.downloads || 0
-  } catch {
-    return 0
-  }
 }
 
 async function main() {
@@ -157,7 +145,8 @@ async function main() {
     let downloads = 0
     const ownPackage = npmPackageBelongsToRepo(server.npm_package, server.github_url)
     if (server.npm_package && (ownPackage || !isDeniedNpmPackage(server.npm_package))) {
-      downloads = await fetchNpmDownloads(server.npm_package)
+      // No answer from npm is not zero downloads: keep what we had.
+      downloads = (await fetchNpmDownloads(server.npm_package)) ?? server.npm_weekly_downloads ?? 0
       // A figure this large did not come from this server: the package name was
       // scraped off a README's tooling line. Store 0 rather than the number,
       // so the row cannot rank on it even before extract-install-info clears
@@ -199,11 +188,13 @@ async function main() {
     }
 
     const newStars = attribution.attribute ? repo.stargazers_count : 0
-    const crossed = hasAdoption(server) !== hasAdoption({
+    const wasIndexable = !server.is_archived && hasAdoption(server)
+    const nowIndexable = !server.is_archived && !shouldAutoArchive && hasAdoption({
       ...server,
       github_stars: newStars,
       npm_weekly_downloads: downloads,
     })
+    const crossed = wasIndexable !== nowIndexable
 
     const updates: Record<string, unknown> = {
       github_stars: newStars,
