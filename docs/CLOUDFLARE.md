@@ -23,7 +23,7 @@ npx wrangler deploy --dry-run --outdir=/tmp/cf-dry   # prints "Total Upload: …
 
 | Piece | What it does | Where it is configured |
 |---|---|---|
-| Worker `mcppedia` | Runs the Next server function and `proxy.ts` | `wrangler.jsonc` |
+| Worker `mcppedia` | Runs the Next server function | `wrangler.jsonc` |
 | Static assets | `_next/static`, `public/` — served without waking the Worker | `assets` binding |
 | R2 `mcppedia-inc-cache` | ISR payloads for every `export const revalidate = N` page | `NEXT_INC_CACHE_R2_BUCKET` |
 | Durable Object `DOQueueHandler` | Time-based revalidation queue (max 50 concurrent regens) | `NEXT_CACHE_DO_QUEUE` |
@@ -49,7 +49,7 @@ npx wrangler d1 create mcppedia-tag-cache
 
 # 3. Runtime secrets. These are NOT build-time values and are not inlined into
 #    the bundle — the Worker reads them per request.
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --name mcppedia
+npx wrangler secret put NEON_SERVICE_ROLE_KEY --name mcppedia
 npx wrangler secret put REVALIDATE_SECRET        --name mcppedia
 npx wrangler secret put MCP_INTERNAL_KEY         --name mcppedia
 npx wrangler secret put GITHUB_TOKEN             --name mcppedia   # if used at request time
@@ -65,10 +65,10 @@ npx opennextjs-cloudflare deploy
 - `CLOUDFLARE_API_TOKEN` — token with *Workers Scripts: Edit*, *Workers R2 Storage:
   Edit*, *D1: Edit*, and *Account Settings: Read*
 - `CLOUDFLARE_ACCOUNT_ID`
-- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`,
+- `NEON_DATA_API_URL`, `NEON_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`,
   `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` — inlined into the bundle at build time, so they
   must be present for the *build* step, not just at runtime
-- `SUPABASE_SERVICE_ROLE_KEY` — the build prerenders `/s/[slug]`, `/compare/[slugs]`,
+- `NEON_SERVICE_ROLE_KEY` — the build prerenders `/s/[slug]`, `/compare/[slugs]`,
   `/skills/[slug]` and the OG images against the real database
 - `ISR_CHECK_HEADER` (optional) — `Name: value` sent by the post-deploy ISR check
   (`scripts/check-cache-headers.sh`). The zone answers GitHub runners (datacenter

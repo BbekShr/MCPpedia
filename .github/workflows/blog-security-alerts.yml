@@ -35,8 +35,8 @@ jobs:
         id: prep
         run: npx tsx bots/generate-blog.ts --security-only --prepare
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       # 2) Write it with Claude, using CLAUDE_CODE_OAUTH_TOKEN (a subscription
       #    token or an API key). See generate-blog.yml for why this step
@@ -79,8 +79,8 @@ jobs:
         continue-on-error: true
         run: npx tsx bots/generate-blog.ts --security-only --finalize
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       # 4) Fallback. A security advisory is the one post that must not wait for
       #    a credential to be fixed, so render it from the advisory data instead.
@@ -95,8 +95,8 @@ jobs:
           echo "::warning title=Security alert fell back to template::The Claude step produced no article. Run the Verify Claude Token workflow."
           npx tsx bots/generate-blog.ts --security-only --render
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       - name: Commit and push if new alerts
         if: steps.prep.outputs.job_count == '1'

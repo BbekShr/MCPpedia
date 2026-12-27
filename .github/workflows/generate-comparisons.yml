@@ -31,8 +31,8 @@ jobs:
       - name: Generate comparison pairs
         run: npx tsx bots/generate-comparisons.ts
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       - name: Commit and push updated pairs
         env:

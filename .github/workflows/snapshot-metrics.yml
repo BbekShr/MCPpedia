@@ -16,5 +16,5 @@ jobs:
       - run: npm ci
       - run: npx tsx bots/snapshot-metrics.ts
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}

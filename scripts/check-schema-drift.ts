@@ -20,7 +20,7 @@
  *   npm run check:schema-drift
  *   npx tsx scripts/check-schema-drift.ts [--migrations <dir>]
  *
- * Env: SUPABASE_DB_URL — the same variable .github/workflows/migrate.yml uses.
+ * Env: NEON_DATABASE_URL — the same variable .github/workflows/migrate.yml uses.
  * Exit: 0 clean · 1 drift found · 2 could not check (no URL, parse or query error).
  */
 
@@ -737,9 +737,9 @@ async function main(): Promise<number> {
     dirFlag !== -1 && argv[dirFlag + 1] ? argv[dirFlag + 1] : 'supabase/migrations',
   )
 
-  const url = process.env.SUPABASE_DB_URL
+  const url = process.env.NEON_DATABASE_URL
   if (!url) {
-    console.error('SUPABASE_DB_URL is not set — cannot read the live catalog.')
+    console.error('NEON_DATABASE_URL is not set — cannot read the live catalog.')
     console.error('It is the same variable .github/workflows/migrate.yml uses; put it in .env.local to run locally.')
     return 2
   }

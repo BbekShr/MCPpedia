@@ -53,8 +53,8 @@ const SEVERITIES = new Set(['critical', 'high', 'medium', 'low', 'info'])
 const STATUSES = new Set(['open', 'fixed', 'wont_fix', 'disputed'])
 
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  process.env.NEXT_PUBLIC_NEON_DATA_API_URL!,
+  process.env.NEON_SERVICE_ROLE_KEY!,
   { global: { headers: { 'x-actor-label': ACTOR_LABEL } } }
 )
 

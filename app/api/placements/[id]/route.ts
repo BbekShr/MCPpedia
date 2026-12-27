@@ -26,7 +26,7 @@ async function record(request: Request, id: string, kind: 'view' | 'click') {
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = idSchema.safeParse((await params).id)
-  if (!id.success || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!id.success || !process.env.NEON_SERVICE_ROLE_KEY) {
     return NextResponse.redirect(`${SITE_URL}/sponsor`, 302)
   }
 
@@ -61,6 +61,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const id = idSchema.safeParse((await params).id)
   if (!id.success) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
 
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY) await record(request, id.data, 'view')
+  if (process.env.NEON_SERVICE_ROLE_KEY) await record(request, id.data, 'view')
   return new NextResponse(null, { status: 204 })
 }

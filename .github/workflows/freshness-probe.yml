@@ -20,5 +20,11 @@ jobs:
       - run: npm ci
       - run: npx tsx bots/freshness-probe.ts
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
+      # Runs even if the probe above failed: the two alarms are unrelated.
+      - if: ${{ !cancelled() }}
+        run: npx tsx bots/auth-keys-probe.ts
+        env:
+          NEON_AUTH_BASE_URL: https://ep-morning-pine-bl1fp9lp.neonauth.c-17.us-east-1.aws.neon.tech/neondb/auth
+          NEON_JWKS_URL: https://br-rapid-mountain-blnr9oxi.storage.c-17.us-east-1.aws.neon.tech/jwks/jwks.json

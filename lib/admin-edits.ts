@@ -14,7 +14,7 @@ export function matchesEditFilter(status: string, filter: EditStatusFilter): boo
   return filter === 'all' || status === filter
 }
 
-export function buildEditsQuery(client: SupabaseClient, filter: EditStatusFilter, limit = 50) {
+export function buildEditsQuery(client: Pick<SupabaseClient, 'from'>, filter: EditStatusFilter, limit = 50) {
   let q = client.from('edits').select(EDITS_SELECT)
   if (filter !== 'all') q = q.eq('status', filter)
   return q.order('created_at', { ascending: false }).limit(limit)

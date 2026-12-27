@@ -1,4 +1,5 @@
-import { createServerClient } from '@supabase/ssr'
+import { createClient } from '@supabase/supabase-js'
+import type { DataClient } from './types'
 
 /**
  * Public read-only Supabase client for use in Server Components that render
@@ -12,9 +13,9 @@ import { createServerClient } from '@supabase/ssr'
  * Google treats `no-store` as a strong "do not index" signal — it caused
  * ~1k pages on mcppedia.org to drop out of the index.
  *
- * This client uses the public anon key with a no-op cookies adapter — it never
+ * This client uses the public anon key and no session — it never
  * calls `next/headers#cookies()`, so pages stay statically generated /
- * ISR-cacheable and Vercel emits a proper public cache header.
+ * ISR-cacheable and the host emits a proper public cache header.
  *
  * Use this for any page that:
  *   - Renders public catalog data (servers, categories, comparisons, guides)
@@ -28,25 +29,18 @@ import { createServerClient } from '@supabase/ssr'
  * so existing query call-sites work unchanged — just swap the import and drop
  * the `await`.
  */
-export function createPublicClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+export function createPublicClient(): DataClient {
+  const supabaseUrl = process.env.NEXT_PUBLIC_NEON_DATA_API_URL
+  const supabaseKey = process.env.NEXT_PUBLIC_NEON_ANON_KEY
 
   if (!supabaseUrl || !supabaseKey) {
     return createMockClient()
   }
 
-  return createServerClient(supabaseUrl, supabaseKey, {
-    cookies: {
-      // No-op adapter — never touches next/headers#cookies(), so the page
-      // is not promoted to dynamic rendering. Anonymous SSR reads only.
-      getAll() {
-        return []
-      },
-      setAll() {
-        // no-op
-      },
-    },
+  // No session handling at all, so the page is never promoted to dynamic
+  // rendering. Anonymous SSR reads only.
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   })
 }
 
@@ -81,5 +75,5 @@ function createMockClient() {
   return {
     from: () => chainable,
     rpc: () => Promise.resolve(emptyResponse),
-  } as unknown as ReturnType<typeof createServerClient>
+  } as unknown as DataClient
 }

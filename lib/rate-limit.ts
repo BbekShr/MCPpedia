@@ -28,7 +28,7 @@ export async function checkRateLimit(
 ): Promise<RateLimitResult> {
   // If service role isn't configured (local dev without secrets), fall open
   // rather than crash the route.
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEON_SERVICE_ROLE_KEY) {
     return { allowed: true, remaining: limit - 1 }
   }
 

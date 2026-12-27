@@ -1,6 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mcppedia",
+  // Public address of Neon Auth, not a secret (see docs/NEON.md).
+  "vars": {
+    "NEON_AUTH_BASE_URL": "https://ep-morning-pine-bl1fp9lp.neonauth.c-17.us-east-1.aws.neon.tech/neondb/auth"
+  },
   "main": ".open-next/worker.js",
 
   // workerd behaviour is pinned to this date. `nodejs_compat` is what makes
@@ -13,8 +17,7 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 
   // Static output (_next/static, public/) is served straight off Cloudflare's
-  // asset store — those requests never wake the Worker, which is the same
-  // shape the proxy.ts matcher already assumes.
+  // asset store — those requests never wake the Worker.
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

@@ -16,8 +16,8 @@ export function createAdminClient(actorLabel: string, originalActorId?: string) 
   const headers: Record<string, string> = { 'x-actor-label': actorLabel }
   if (originalActorId) headers['x-original-actor-id'] = originalActorId
   return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    process.env.NEXT_PUBLIC_NEON_DATA_API_URL!,
+    process.env.NEON_SERVICE_ROLE_KEY!,
     {
       global: { headers },
     }

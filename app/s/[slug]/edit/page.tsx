@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { Server } from '@/lib/types'
-import type { User } from '@supabase/supabase-js'
+import type { User } from '@/lib/auth/session'
 import Link from 'next/link'
 import { PUBLIC_SERVER_FIELDS } from '@/lib/constants'
 import DiffView from '@/components/DiffView'
@@ -171,12 +171,11 @@ export default function EditServerPage() {
       setUser(data.user)
       if (data.user) loadRole(data.user.id)
     }).catch(err => {
-      // getUser() is a real network round-trip to /auth/v1/user and can REJECT
-      // outright (e.g. NavigatorLockAcquireTimeoutError, which isn't returned
-      // as `error` above) rather than resolve with one. onAuthStateChange below
-      // is the source of truth for `user`/`authLoading`, backed by the local
-      // session cookie rather than a network call, so a rejection here just
-      // costs the (redundant) early paint this call would have provided.
+      // getUser() is a network round-trip and could REJECT rather than resolve
+      // with an `error`. onAuthStateChange below
+      // is the source of truth for `user`/`authLoading` and retries once, so a
+      // rejection here just costs the (redundant) early paint this call would
+      // have provided.
       console.error('getUser() rejected:', err)
     })
 

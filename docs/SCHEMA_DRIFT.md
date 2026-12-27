@@ -103,7 +103,7 @@ npm run check:schema-drift
 npx tsx scripts/check-schema-drift.ts --migrations path/to/migrations
 ```
 
-Needs `SUPABASE_DB_URL` — the same variable `.github/workflows/migrate.yml` uses. Put it in
+Needs `NEON_DATABASE_URL` — the same variable `.github/workflows/migrate.yml` uses. Put it in
 `.env.local` (the script loads it via `dotenv`, matching the other `scripts/*.ts`) or export it.
 Use the **session pooler** string on port 5432, as `migrate.yml`'s error text explains.
 
@@ -158,7 +158,7 @@ that failure mode written into `bots/compute-scores.ts:369-377`. A drift bot wou
 every legitimate lag and be muted within a month.
 
 **Option B — an assertion step after `supabase db push` in `migrate.yml`. (recommended)**
-The job already has `SUPABASE_DB_URL`, already runs only when `supabase/migrations/**` changes,
+The job already has `NEON_DATABASE_URL`, already runs only when `supabase/migrations/**` changes,
 and is already the serialised writer. Adding `npm run check:schema-drift` after the `Apply
 migrations` step converts "`db push` exited 0" into "the live catalog actually agrees" — which
 is precisely the assertion `20260610000000` needed and did not have. *Cost:* a few seconds on a

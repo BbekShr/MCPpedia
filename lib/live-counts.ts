@@ -23,7 +23,7 @@ export interface CatalogCounts {
 }
 
 export async function getCatalogCounts(): Promise<CatalogCounts> {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEXT_PUBLIC_NEON_ANON_KEY) {
     // `failed: false` here is deliberate and load-bearing — do NOT "tidy" it to true.
     // This returns BEFORE any RPC is issued, so nothing failed; the env-less CI build
     // must render fallback copy, and a `true` here would make throwing callers break it.

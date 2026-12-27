@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
-import type { User } from '@supabase/supabase-js'
+import type { User } from '@/lib/auth/session'
 import DiffView from '@/components/DiffView'
 import { buildEditsQuery, matchesEditFilter, PENDING_EDIT_STATUS, EDIT_STATUS_FILTERS, type EditStatusFilter } from '@/lib/admin-edits'
 
@@ -720,7 +720,7 @@ export default function AdminPage() {
                 </div>
                 <p className="text-xs text-text-muted mb-4">
                   Sign-in figures count distinct accounts by their LAST sign-in, the only
-                  sign-in data Supabase Auth retains — they are not a count of sessions, and
+                  sign-in data we keep — they are not a count of sessions, and
                   a per-day sign-in trend is not reconstructable without new event logging.
                   {userMetrics.activity.truncated && ' Truncated: more accounts exist than were scanned.'}
                 </p>

@@ -47,16 +47,16 @@ jobs:
 
       # Unlike the CI build, this one runs WITH env on purpose: prerendering
       # /s/[slug], /compare/[slugs], /skills/[slug] and the OG images needs real
-      # Supabase reads, and NEXT_PUBLIC_* values are inlined into the bundle at
+      # database reads, and NEXT_PUBLIC_* values are inlined into the bundle at
       # build time — they cannot be supplied later as Worker secrets.
       - name: Build Worker
         run: npx opennextjs-cloudflare build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEXT_PUBLIC_NEON_ANON_KEY: ${{ secrets.NEON_ANON_KEY }}
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           NEXT_PUBLIC_CF_ANALYTICS_TOKEN: ${{ secrets.NEXT_PUBLIC_CF_ANALYTICS_TOKEN }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       # `deploy` = upload the Worker AND populate the R2 incremental cache with
       # the build's prerendered output. Plain `wrangler deploy` skips the
@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           LIST=$(npx wrangler secret list --name mcppedia)
           echo "$LIST"
-          for NAME in SUPABASE_SERVICE_ROLE_KEY REVALIDATE_SECRET MCP_INTERNAL_KEY; do
+          for NAME in NEON_SERVICE_ROLE_KEY REVALIDATE_SECRET MCP_INTERNAL_KEY; do
             if ! echo "$LIST" | grep -q "\"$NAME\""; then
               echo "::error::Worker secret $NAME is not set. Run: npx wrangler secret put $NAME --name mcppedia"
               exit 1

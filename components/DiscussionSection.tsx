@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Discussion, Profile } from '@/lib/types'
-import type { User } from '@supabase/supabase-js'
+import type { User } from '@/lib/auth/session'
 import { Icon } from '@/components/ui/icons'
 
 interface DiscussionWithProfile extends Discussion {
@@ -49,23 +49,13 @@ export default function DiscussionSection({ serverId }: { serverId: string }) {
     supabase.auth.getUser().then(({ data }) => setUser(data.user))
     fetchDiscussions()
 
-    // Realtime subscription
-    const channel = supabase
-      .channel(`discussions:${serverId}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'discussions',
-        filter: `server_id=eq.${serverId}`,
-      }, () => {
-        fetchDiscussions()
-      })
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
+    // Pick up other people's posts when the reader comes back to the tab.
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchDiscussions()
     }
-  }, [serverId, supabase, fetchDiscussions])
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [supabase, fetchDiscussions])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

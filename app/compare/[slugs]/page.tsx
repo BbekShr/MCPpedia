@@ -75,7 +75,7 @@ function isCuratedPair(slugs: string[]): boolean {
 }
 
 export async function generateStaticParams() {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEXT_PUBLIC_NEON_ANON_KEY) {
     return []
   }
   // Only pre-render the highest-value curated 2-server pairs. N≥3 routes are

@@ -45,9 +45,9 @@ const BOT_SOURCES = ['bot-npm', 'bot-pypi', 'bot-github']
 /** The admission filter landed in commit 1119e4a on this date. */
 const FILTER_ADDED = '2026-04-04'
 
-const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-if (!url || !anonKey) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY')
+const url = process.env.NEON_DATA_API_URL || process.env.NEXT_PUBLIC_NEON_DATA_API_URL
+const anonKey = process.env.NEXT_PUBLIC_NEON_ANON_KEY
+if (!url || !anonKey) throw new Error('Missing NEXT_PUBLIC_NEON_DATA_API_URL or NEXT_PUBLIC_NEON_ANON_KEY')
 const supabase = createClient(url, anonKey)
 
 interface Row {
