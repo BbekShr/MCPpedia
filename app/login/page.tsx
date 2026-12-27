@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/client'
 import { useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { Brand } from '@/components/ui/brand-marks'
 
@@ -10,7 +10,8 @@ function LoginForm() {
   const searchParams = useSearchParams()
   const redirect = searchParams.get('redirect') || '/'
   const mode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin'
-  const error = searchParams.get('error')
+  const [failed, setFailed] = useState(false)
+  const error = failed || searchParams.get('error')
   const supabase = createClient()
 
   const isSignup = mode === 'signup'
@@ -26,12 +27,17 @@ function LoginForm() {
     : 'New here? Create an account'
 
   async function handleLogin(provider: 'github' | 'google') {
-    await supabase.auth.signInWithOAuth({
+    setFailed(false)
+    const { error: startError } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirect)}`,
       },
     })
+    if (startError) {
+      console.error('sign-in could not start:', startError.message)
+      setFailed(true)
+    }
   }
 
   return (
@@ -59,7 +65,7 @@ function LoginForm() {
       )}
 
       {error && (
-        <div className="mb-4 p-3 rounded-md border border-red bg-red/5 text-sm text-red">
+        <div role="alert" className="mb-4 p-3 rounded-md border border-red bg-red/5 text-sm text-red">
           Authentication failed. Please try again.
         </div>
       )}

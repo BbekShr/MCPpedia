@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { safeNextPath } from '@/lib/auth/session'
 import { USERNAME_MIN_LENGTH, USERNAME_MAX_LENGTH, validateUsername } from '@/lib/username'
 
 type AvailabilityState =
@@ -16,8 +17,7 @@ function WelcomeForm() {
   const supabase = createClient()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const next = searchParams.get('next') ?? '/'
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  const safeNext = safeNextPath(searchParams.get('next'))
 
   const [loading, setLoading] = useState(true)
   const [authed, setAuthed] = useState(false)

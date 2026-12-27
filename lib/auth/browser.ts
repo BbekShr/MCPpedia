@@ -5,6 +5,7 @@ type Listener = (event: string, session: Session | null) => void
 
 // Renew slightly early so a token cannot expire in flight.
 const EXPIRY_MARGIN_MS = 60_000
+const RETRY_MS = 1_000
 
 let current: Session | null = null
 let pending: Promise<Session | null> | null = null
@@ -12,6 +13,27 @@ const listeners = new Set<Listener>()
 
 const hasHint = () =>
   document.cookie.split('; ').some((c) => c.startsWith(`${SESSION_HINT_COOKIE}=`))
+
+const notify = (event: string, session: Session | null) =>
+  listeners.forEach((l) => l(event, session))
+
+// Tells other tabs who is signed in (a user id, or null), so none keeps showing
+// or using the previous account.
+const channel =
+  typeof document !== 'undefined' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('mcppedia-auth')
+    : null
+if (channel) {
+  channel.onmessage = ({ data }: MessageEvent<string | null>) => {
+    if (data === (current?.user.id ?? null)) return
+    current = null
+    if (data === null) return notify('SIGNED_OUT', null)
+    getSession().then(
+      (session) => session && notify('SIGNED_IN', session),
+      () => {}
+    )
+  }
+}
 
 function clear() {
   current = null
@@ -27,8 +49,10 @@ export async function getSession(): Promise<Session | null> {
   pending ??= fetch('/api/auth/get-session', { cache: 'no-store' })
     .then(parseSessionResponse)
     .then((session) => {
-      if (session) current = session
-      else clear()
+      if (session) {
+        current = session
+        channel?.postMessage(session.user.id)
+      } else clear()
       return session
     })
     .finally(() => {
@@ -52,7 +76,10 @@ export const browserAuth = {
 
   onAuthStateChange(listener: Listener) {
     listeners.add(listener)
+    // Retry once: listeners read null as "signed out", so one network blip must
+    // not show a signed-in person the sign-in prompt.
     getSession()
+      .catch(() => new Promise((r) => setTimeout(r, RETRY_MS)).then(getSession))
       .catch(() => null)
       .then((session) => {
         if (listeners.has(listener)) listener('INITIAL_SESSION', session)
@@ -99,7 +126,8 @@ export const browserAuth = {
       return { error: { message: String(err) } }
     }
     clear()
-    listeners.forEach((l) => l('SIGNED_OUT', null))
+    channel?.postMessage(null)
+    notify('SIGNED_OUT', null)
     return { error: null }
   },
 }

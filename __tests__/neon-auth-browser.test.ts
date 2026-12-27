@@ -51,3 +51,38 @@ it('tells listeners about sign-in state and sign-out', async () => {
   await auth.signOut()
   expect(seen).toEqual(['INITIAL_SESSION:u1', 'SIGNED_OUT:-'])
 })
+
+it('retries once before telling listeners someone is signed out', async () => {
+  fetchMock.mockRejectedValueOnce(new Error('blip')).mockImplementation(async () => signedIn())
+  const seen: string[] = []
+  ;(await load()).onAuthStateChange((event, s) => seen.push(`${event}:${s?.user.id ?? '-'}`))
+  await vi.waitFor(() => expect(seen).toEqual(['INITIAL_SESSION:u1']), { timeout: 3000 })
+})
+
+it('follows sign-out and account changes made in another tab', async () => {
+  const tabs: FakeChannel[] = []
+  class FakeChannel {
+    onmessage: ((e: { data: string | null }) => void) | null = null
+    sent: unknown[] = []
+    constructor() { tabs.push(this) }
+    postMessage(m: unknown) { this.sent.push(m) }
+  }
+  vi.stubGlobal('BroadcastChannel', FakeChannel)
+  fetchMock.mockImplementation(async () => signedIn())
+  const auth = await load()
+  const seen: string[] = []
+  auth.onAuthStateChange((event, s) => seen.push(`${event}:${s?.user.id ?? '-'}`))
+  await vi.waitFor(() => expect(seen).toHaveLength(1))
+  expect(tabs[0].sent).toEqual(['u1'])
+
+  tabs[0].onmessage?.({ data: 'u1' })
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  fetchMock.mockImplementation(async () =>
+    new Response(JSON.stringify({ user: { id: 'u2' } }), { headers: { 'set-auth-jwt': jwt } }))
+  tabs[0].onmessage?.({ data: 'u2' })
+  await vi.waitFor(() => expect(seen.at(-1)).toBe('SIGNED_IN:u2'))
+
+  tabs[0].onmessage?.({ data: null })
+  expect(seen.at(-1)).toBe('SIGNED_OUT:-')
+})

@@ -68,11 +68,15 @@ export async function proxyAuth(request: Request, path: string): Promise<Respons
  * Asks the auth server every time, as Supabase's `getUser()` did, so a
  * signed-out or banned session stops working at once. Visitors with no session
  * cookie never cause a request.
+ *
+ * `disableRefresh`: a server render cannot pass a renewed cookie to the browser,
+ * so renewing here would use up the renewal and leave the browser's cookie to
+ * expire. The browser's own call through /api/auth/get-session renews instead.
  */
 export async function fetchSession(cookieHeader: string | null): Promise<Session | null> {
   const cookies = authCookies(cookieHeader)
   if (!cookies.includes(SESSION_COOKIE)) return null
-  const res = await fetch(`${process.env.NEON_AUTH_BASE_URL}/get-session`, {
+  const res = await fetch(`${process.env.NEON_AUTH_BASE_URL}/get-session?disableRefresh=true`, {
     headers: { Cookie: cookies },
     cache: 'no-store',
     signal: AbortSignal.timeout(5000),

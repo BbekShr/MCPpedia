@@ -9,6 +9,12 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
+const rateLimitIp = vi.fn()
+vi.mock('@/lib/rate-limit', async (original) => ({
+  ...(await original<typeof import('@/lib/rate-limit')>()),
+  rateLimitIp: (...args: unknown[]) => rateLimitIp(...args),
+}))
+
 import { GET as callback } from '@/app/auth/callback/route'
 import { GET as proxyGet, POST as proxyPost } from '@/app/api/auth/[...path]/route'
 import { fetchSession, firstPartyCookie } from '@/lib/auth/server'
@@ -28,6 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   rpcSingle.mockResolvedValue({ data: { username_set: true, new_github_id: null }, error: null })
+  rateLimitIp.mockResolvedValue({ allowed: true, remaining: 1 })
 })
 afterEach(() => {
   delete process.env.NEON_AUTH_BASE_URL
@@ -66,6 +73,7 @@ describe('fetchSession', () => {
   it('sends only Neon Auth cookies upstream', async () => {
     fetchMock.mockResolvedValue(sessionReply())
     const s = await fetchSession('theme=dark; __Secure-neon-auth.session_token=abc%3D; other=1')
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/get-session\?disableRefresh=true$/)
     expect(fetchMock.mock.calls[0][1].headers.Cookie).toBe('__Secure-neon-auth.session_token=abc%3D')
     expect(s).toMatchObject({ user: { id: 'user-1' }, token: jwt })
   })
@@ -85,6 +93,14 @@ describe('/api/auth proxy', () => {
   it('refuses endpoints the UI does not use', async () => {
     expect((await call(proxyPost, 'POST', 'sign-up/email')).status).toBe(404)
     expect((await call(proxyGet, 'GET', 'admin/list-users')).status).toBe(404)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('limits sign-in starts per visitor without calling Neon Auth', async () => {
+    rateLimitIp.mockResolvedValue({ allowed: false, remaining: 0, retryAfter: 42 })
+    const res = await call(proxyPost, 'POST', 'sign-in/social')
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('42')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
