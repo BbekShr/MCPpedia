@@ -109,6 +109,10 @@ export async function POST(
     server.npm_weekly_downloads = downloads
   }
 
+  // Stars, downloads and archiving decide the page's robots tag. Refresh here as
+  // well as after the scores, because the scoring calls below can throw.
+  revalidateServer(slug)
+
   // 2. Recompute all scores
   const tools = (server.tools || []) as Tool[]
 
@@ -224,8 +228,7 @@ export async function POST(
     await reconcileAdvisories(supabase, server.id, security.advisories, security.scan_status, 'success')
   }
 
-  // Stars, downloads and archiving decide the page's robots tag, and the scores
-  // are printed on it, so the cached copy is now out of date.
+  // The scores are printed on the page.
   revalidateServer(slug)
 
   // Report the scan outcome: on a failed OSV scan the caller is looking at a

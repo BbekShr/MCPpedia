@@ -143,10 +143,13 @@ async function main() {
     // `chrome-devtools-mcp` (denylisted because other rows mis-claim it) and
     // `@playwright/mcp` (~9.7M/wk, over the ceiling).
     let downloads = 0
+    let npmFailed = false
     const ownPackage = npmPackageBelongsToRepo(server.npm_package, server.github_url)
     if (server.npm_package && (ownPackage || !isDeniedNpmPackage(server.npm_package))) {
       // No answer from npm is not zero downloads: keep what we had.
-      downloads = (await fetchNpmDownloads(server.npm_package)) ?? server.npm_weekly_downloads ?? 0
+      const fetched = await fetchNpmDownloads(server.npm_package)
+      npmFailed = fetched === null
+      downloads = fetched ?? server.npm_weekly_downloads ?? 0
       // A figure this large did not come from this server: the package name was
       // scraped off a README's tooling line. Store 0 rather than the number,
       // so the row cannot rank on it even before extract-install-info clears
@@ -164,7 +167,7 @@ async function main() {
       ? (Date.now() - new Date(repo.pushed_at).getTime()) / (1000 * 60 * 60 * 24)
       : Infinity
     const shouldAutoArchive = repo.archived || (
-      daysSinceCommit > 730 && repo.stargazers_count === 0 && downloads === 0
+      daysSinceCommit > 730 && repo.stargazers_count === 0 && downloads === 0 && !npmFailed
     )
 
     // Only archive forward — never unarchive here. Otherwise we clobber
@@ -188,13 +191,14 @@ async function main() {
     }
 
     const newStars = attribution.attribute ? repo.stargazers_count : 0
-    const wasIndexable = !server.is_archived && hasAdoption(server)
-    const nowIndexable = !server.is_archived && !shouldAutoArchive && hasAdoption({
+    // Archiving counts on its own: it also hides servers that a person vouched
+    // for, which have no adoption to lose.
+    const newlyArchived = shouldAutoArchive && !server.is_archived
+    const crossed = newlyArchived || hasAdoption(server) !== hasAdoption({
       ...server,
       github_stars: newStars,
       npm_weekly_downloads: downloads,
     })
-    const crossed = wasIndexable !== nowIndexable
 
     const updates: Record<string, unknown> = {
       github_stars: newStars,
