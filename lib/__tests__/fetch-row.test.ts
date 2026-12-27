@@ -12,6 +12,10 @@ describe('fetchRow', () => {
     expect(q).toHaveBeenCalledTimes(1)
   })
 
+  it('returns null for the empty 200 Neon sends when no row matches', async () => {
+    await expect(fetchRow(async () => ({ data: null, error: null }), 't')).resolves.toBeNull()
+  })
+
   it('throws on any other error, so a database blip is never cached as a 404', async () => {
     const q = vi.fn(async () => ({ data: null, error: { code: '57014', message: 'timeout' } }))
     await expect(fetchRow(q, 'server page')).rejects.toThrow('server page query failed: timeout')

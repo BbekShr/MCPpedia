@@ -1,6 +1,9 @@
 import { withRetry } from './retry'
 
-/** PostgREST's code for `.single()` matching zero rows. */
+/**
+ * PostgREST's code for `.single()` matching zero rows. Neon's Data API answers
+ * 200 with null data and no error instead; both mean the row does not exist.
+ */
 const NO_ROWS = 'PGRST116'
 
 /**

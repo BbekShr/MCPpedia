@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
  * the previous build ID.
  *
  * Every path here has to be safe to serve next to cache entries rendered by an
- * earlier deploy: read on the server only (so no browser chunk changes), and
- * shown on pages that are prerendered, which each deploy uploads again.
+ * earlier deploy: read on the server only (so no browser chunk changes), listed
+ * as `@source not` in app/globals.css (so no stylesheet changes), and shown on pages that are prerendered, which each deploy uploads again.
  * `/compare/<a>-vs-<b>` pages outside the prerendered set pick up a new pair
  * list when they next revalidate.
  *

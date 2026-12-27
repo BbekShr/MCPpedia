@@ -36,6 +36,11 @@ commit, so those deploys keep the cache. Any code, dependency, guide or
 days through the bucket's `expire-stale-incremental-cache` lifecycle rule, whatever
 the page's `revalidate` says.
 
+Two effects of keeping the cache: a comparison page cached before its pair was
+curated stays `noindex` until it revalidates (7 days at most), and a deleted blog
+post stays reachable until its entry expires. To retract a post at once, ship a code
+change with it or delete its entry from the bucket.
+
 Because cached pages now outlive a deploy, a page must not cache a failed query as
 a 404. Read single rows with `fetchRow` (`lib/fetch-row.ts`), which throws on a
 database error and returns null only when the row does not exist.
