@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import type { NextConfig } from "next";
+import { buildIdFrom } from "./lib/build-id";
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -10,6 +12,14 @@ const dataApiOrigin = process.env.NEXT_PUBLIC_NEON_DATA_API_URL
 
 const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
+  // Same code, same build ID, so a bot's content commit keeps the page cache.
+  // Only on GitHub Actions, where the checkout is clean: a local build with
+  // uncommitted edits would otherwise reuse the ID of the code it differs from.
+  generateBuildId: () => {
+    if (process.env.GITHUB_ACTIONS !== 'true') return null
+    const files = execFileSync('git', ['ls-files', '-s'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    return buildIdFrom(files, process.env)
+  },
   images: {
     remotePatterns: [
       { hostname: 'github.com' },

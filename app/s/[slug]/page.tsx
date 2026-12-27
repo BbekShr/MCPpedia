@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { createPublicClient } from '@/lib/supabase/public'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { fetchRow } from '@/lib/fetch-row'
 import { PUBLIC_SERVER_FIELDS, PUBLIC_CARD_FIELDS, CATEGORIES, CATEGORY_LABELS, type Category } from '@/lib/constants'
 import DiscussionSection from '@/components/DiscussionSection'
 import NewsletterSignup from '@/components/NewsletterSignup'
@@ -78,12 +79,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params
   const supabase = createPublicClient()
-  const { data: server } = await supabase
-    .from('servers')
-    // tool_count and score_total feed buildServerDescription; the gate no longer reads them.
-    .select(`name, tagline, categories, transport, tool_count, score_total, ${INDEXABLE_FIELDS}`)
-    .eq('slug', slug)
-    .single()
+  const server = await fetchRow<Server>(
+    () => supabase
+      .from('servers')
+      // tool_count and score_total feed buildServerDescription; the gate no longer reads them.
+      .select(`name, tagline, categories, transport, tool_count, score_total, ${INDEXABLE_FIELDS}`)
+      .eq('slug', slug)
+      .single(),
+    'server metadata',
+  )
 
   if (!server) return { title: 'Server Not Found' }
 
@@ -163,11 +167,10 @@ export default async function ServerDetailPage({
   const { slug } = await params
   const supabase = createPublicClient()
 
-  const { data: server } = await supabase
-    .from('servers')
-    .select(PUBLIC_SERVER_FIELDS)
-    .eq('slug', slug)
-    .single()
+  const server = await fetchRow(
+    () => supabase.from('servers').select(PUBLIC_SERVER_FIELDS).eq('slug', slug).single(),
+    'server page',
+  )
 
   if (!server) notFound()
 
@@ -263,9 +266,9 @@ export default async function ServerDetailPage({
             fetch — 1,251 of them in Search Console's "blocked by robots.txt but
             internally linked" bucket, all wasted discovery budget. */}
         <div className="flex items-center gap-3 text-xs text-text-muted mb-4">
-          <Link href={`/s/${s.slug}/edit`} rel="nofollow" className="hover:text-accent">Edit this page</Link>
+          <Link href={`/s/${s.slug}/edit`} prefetch={false} rel="nofollow" className="hover:text-accent">Edit this page</Link>
           <span aria-hidden="true">·</span>
-          <Link href={`/s/${s.slug}/history`} rel="nofollow" className="hover:text-accent">View history</Link>
+          <Link href={`/s/${s.slug}/history`} prefetch={false} rel="nofollow" className="hover:text-accent">View history</Link>
         </div>
 
         {/* Answer-first summary. Plain text, no markup noise, 40-60 words: what
@@ -332,7 +335,7 @@ export default async function ServerDetailPage({
                   <p className="m-0 text-text-primary font-medium">No description provided.</p>
                   <p className="mt-1 mb-2">
                     This server is thin - proceed with caution.{' '}
-                    <Link href={`/s/${s.slug}/edit`} rel="nofollow" className="text-accent">
+                    <Link href={`/s/${s.slug}/edit`} prefetch={false} rel="nofollow" className="text-accent">
                       Help improve this page →
                     </Link>
                   </p>
@@ -468,6 +471,7 @@ export default async function ServerDetailPage({
                 </p>
                 <Link
                   href={`/s/${s.slug}/edit`}
+                  prefetch={false}
                   rel="nofollow"
                   className="inline-block px-4 py-2 text-sm rounded-md bg-accent text-accent-fg hover:bg-accent-hover transition-colors"
                 >

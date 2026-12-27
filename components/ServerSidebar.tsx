@@ -159,6 +159,7 @@ export default function ServerSidebar({ server }: { server: Server }) {
         {/* Edit */}
         <Link
           href={`/s/${s.slug}/edit`}
+          prefetch={false}
           className="block text-center text-sm text-text-muted hover:text-text-primary border border-border rounded-md px-3 py-2 hover:bg-bg-tertiary transition-colors"
         >
           Edit this page

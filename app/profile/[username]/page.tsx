@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { createPublicClient } from '@/lib/supabase/public'
+import { fetchRow } from '@/lib/fetch-row'
 import type { Profile } from '@/lib/types'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -48,11 +49,14 @@ export default async function ProfilePage({
   const { username } = await params
   const supabase = createPublicClient()
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, username, display_name, avatar_url, github_username, bio, servers_submitted, edits_approved, discussions_count, karma, created_at')
-    .eq('username', username)
-    .single()
+  const profile = await fetchRow(
+    () => supabase
+      .from('profiles')
+      .select('id, username, display_name, avatar_url, github_username, bio, servers_submitted, edits_approved, discussions_count, karma, created_at')
+      .eq('username', username)
+      .single(),
+    'profile page',
+  )
 
   if (!profile) notFound()
 

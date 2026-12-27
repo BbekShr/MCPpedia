@@ -29,6 +29,22 @@ npx wrangler deploy --dry-run --outdir=/tmp/cf-dry   # prints "Total Upload: …
 | Durable Object `DOQueueHandler` | Time-based revalidation queue (max 50 concurrent regens) | `NEXT_CACHE_DO_QUEUE` |
 | D1 `mcppedia-tag-cache` | On-demand `revalidatePath` bookkeeping | `NEXT_TAG_CACHE_D1` |
 
+The R2 cache is keyed by build ID. `lib/build-id.ts` derives that ID from the
+tracked source files, leaving out the blog posts and comparison pairs that bots
+commit, so those deploys keep the cache. Any code, dependency, guide or
+`data/skills.json` change still starts an empty one. Entries also expire after 7
+days through the bucket's `expire-stale-incremental-cache` lifecycle rule, whatever
+the page's `revalidate` says.
+
+Two effects of keeping the cache: a comparison page cached before its pair was
+curated stays `noindex` until it revalidates (7 days at most), and a deleted blog
+post stays reachable until its entry expires. To retract a post at once, ship a code
+change with it or delete its entry from the bucket.
+
+Because cached pages now outlive a deploy, a page must not cache a failed query as
+a 404. Read single rows with `fetchRow` (`lib/fetch-row.ts`), which throws on a
+database error and returns null only when the row does not exist.
+
 Overrides are selected in `open-next.config.ts`. If bursty `revalidatePath`
 traffic (a wide `compute-scores` run) outgrows D1, switch `tagCache` to
 `tag-cache/do-sharded-tag-cache`; the D1 binding then goes unused.

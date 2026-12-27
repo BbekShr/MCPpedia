@@ -1,4 +1,9 @@
 @import "tailwindcss";
+/* Bots commit these without changing the build ID (lib/build-id.ts). Scanning
+   them would let a word in a post rename the stylesheet that cached pages use. */
+@source not "../content/blog";
+@source not "../data/blog-index.json";
+@source not "../data/comparison-pairs.json";
 @plugin "@tailwindcss/typography";
 
 /* ============================================
