@@ -6,8 +6,8 @@
 
 MCPpedia (mcppedia.org) is an encyclopedia of 19,000+ MCP servers: Next.js 16 (App Router) +
 React 19 + TypeScript + Tailwind 4 on **Cloudflare Workers** (via `@opennextjs/cloudflare`), with
-Supabase (Postgres + auth) as the database, Vitest for tests, and a fleet of 18 scheduled GitHub
-Actions bots (`bots/`) that sync the MCP registry, compute 0–100 scores, generate blog posts, and
+Neon (Postgres, Data API and Neon Auth; see `docs/NEON.md`) as the database, Vitest for tests,
+and a fleet of 18 scheduled GitHub Actions bots (`bots/`) that sync the MCP registry, compute 0–100 scores, generate blog posts, and
 send digests. **Merging `main` deploys to production** — every PR is a prod change; the trigger is
 `.github/workflows/deploy-cloudflare.yml`. Hosting specifics (R2 ISR store, D1 tag cache, the
 Worker size cap that forces Workers Paid) live in `docs/CLOUDFLARE.md` — read it before touching
@@ -34,15 +34,16 @@ pass** — no skipped tests, no loosened assertions, no eslint-disable to silenc
 - `app/` — Next.js App Router: all pages plus ~30 API routes (`app/api/**/route.ts`): public
   API v1, vote/flag/submit/search/discuss, admin endpoints, SVG badge widgets, webhooks.
 - `lib/` — domain logic: `scoring.ts` (the 0–100 server scoring engine, ~1,200 lines),
-  `validators.ts` (zod schemas + `sanitizeSearchQuery`), `rate-limit.ts` (Supabase RPC-backed),
-  `supabase/` (admin/server/client/middleware/public clients), `mcp/` (MCP tools/resources for
-  the site's own MCP endpoint), `blog.ts`, `karma.ts`.
+  `validators.ts` (zod schemas + `sanitizeSearchQuery`), `rate-limit.ts` (database RPC-backed),
+  `auth/` (Neon Auth sessions), `supabase/` (admin/server/client/public clients: `supabase-js`
+  querying Neon's Data API), `mcp/` (MCP tools/resources for the site's own MCP endpoint), `blog.ts`, `karma.ts`.
 - `bots/` — 16 bot entrypoints driven by 18 scheduled `.github/workflows/*.yml` (sync-registry,
   compute-scores, generate-blog, enrich-descriptions, …) sharing helpers in `bots/lib/`.
 - `components/` — React components (client + server).
-- `proxy.ts` — Supabase session-refresh middleware, cookie-presence gated to hold down
-  serverless invocation count (the gate predates the Cloudflare move and its in-file comment
-  still says "Vercel"; the rationale carries over to Workers). Read that comment before touching.
+- `app/api/auth/[...path]/` + `app/auth/callback/` — sign-in: a first-party proxy to three Neon
+  Auth endpoints, and the route that sets the session cookie and creates profiles. The readable
+  `mcppedia_session` hint cookie keeps anonymous page views from calling the Worker. There is no
+  `proxy.ts` any more.
 - `mcppedia-server/` — standalone MCP server for querying MCPpedia programmatically. **NOT in
   this repo**: `.gitignore` excludes it as a separate repo (BbekShr/mcp-server-mcppedia) and
   `git ls-files` returns zero matches. Its sources duplicate `lib/mcp/*`, so a fix here does not
@@ -61,13 +62,14 @@ pass** — no skipped tests, no loosened assertions, no eslint-disable to silenc
   `sanitizeSearchQuery`** (`lib/validators.ts`) — it strips filter-syntax injection.
 - **Admin API routes must verify `profiles.role IN ('maintainer','admin')`** via an authed
   server client before acting (pattern in `app/api/admin/bots/route.ts`).
-- **`SUPABASE_SERVICE_ROLE_KEY` is server-only** — used in `lib/supabase/admin.ts` and bots.
+- **`NEON_SERVICE_ROLE_KEY` is server-only** — used in `lib/supabase/admin.ts` and bots.
   Never import the admin client into client components; never prefix secrets `NEXT_PUBLIC_`.
 - **Untrusted markdown/HTML renders through `rehype-sanitize`** — never
   `dangerouslySetInnerHTML` with user- or bot-generated content.
-- **`proxy.ts` matcher logic is both auth-critical and cost-critical** — path-narrowing broke
-  auth before; changes here need the human-approved label anyway (protected path).
-- Blog/bot claims must be fact-checked against the real codebase and Supabase — never borrow
+- **The auth proxy's endpoint allowlist and the hint cookie are auth-critical and cost-critical** —
+  do not widen the allowlist, and do not make anonymous visitors trigger session requests. These
+  files are a protected path.
+- Blog/bot claims must be fact-checked against the real codebase and database — never borrow
   claims from prior posts as ground truth.
 
 ## 5. Protected paths
@@ -81,7 +83,7 @@ the PR body WHICH protected path was touched and why, so the label is never sile
 - `CLAUDE.md` and `AGENTS.md` (the rules must not self-amend)
 - `.github/workflows/**` (CI and all bot schedules)
 - `.env*` (secrets)
-- `proxy.ts` and `lib/supabase/**` (auth/session layer)
+- `lib/auth/**`, `app/api/auth/**`, `app/auth/callback/**` and `lib/supabase/**` (auth/session layer)
 - `lib/validators.ts` and `lib/rate-limit.ts` (security layer)
 - `supabase/migrations/**` (prod schema — effectively irreversible)
 - `__tests__/**` and `lib/__tests__/**` (test assertions are the verification bar)
@@ -90,7 +92,7 @@ the PR body WHICH protected path was touched and why, so the label is never sile
 
 - Three standing goals, in precedence order: (1) improve the app — stability, features,
   refactors; (2) keep it current — track upstream/dependency drift (Next.js 16, React 19,
-  Supabase SDKs, the MCP registry API); (3) improve the org itself — sharpen the
+  `supabase-js`, Neon, the MCP registry API); (3) improve the org itself — sharpen the
   agents/skills/gates; file a process item whenever a cycle exposes a gate that missed
   something or an ambiguous rule.
 - The CEO is the orchestrating session ONLY; it dispatches departments and does not do
