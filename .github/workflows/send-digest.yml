@@ -20,8 +20,8 @@ jobs:
       - name: Send weekly digest
         run: npx tsx bots/send-digest.ts
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           NEWSLETTER_FROM_EMAIL: ${{ secrets.NEWSLETTER_FROM_EMAIL }}

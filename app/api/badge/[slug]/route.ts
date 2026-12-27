@@ -74,7 +74,7 @@ export async function GET(
   const { searchParams } = new URL(request.url)
   const type = searchParams.get('type')
 
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEON_SERVICE_ROLE_KEY) {
     const svg = type === 'security' ? generateSecuritySVG(0, 0) : generateScoreSVG(slug, 0)
     return new NextResponse(svg, {
       headers: {

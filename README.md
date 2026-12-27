@@ -130,7 +130,7 @@ The full methodology is at [mcppedia.org/methodology](https://mcppedia.org/metho
 ### Prerequisites
 
 - Node.js 20 or later (CI uses 22)
-- A [Supabase](https://supabase.com) project
+- A [Neon](https://neon.com) project with the Data API and Neon Auth enabled (see [docs/NEON.md](docs/NEON.md))
 - A GitHub personal access token, used by the bots to fetch repository metadata
 - An Anthropic API key, only if you run the AI-powered bots
 
@@ -146,8 +146,7 @@ cp .env.example .env.local   # then fill in your keys
 ### Database
 
 ```bash
-npx supabase link --project-ref <your-project-ref>
-npx supabase db push
+npx supabase db push --db-url "$NEON_DATABASE_URL"
 ```
 
 ### Run
@@ -178,7 +177,7 @@ app/              Next.js App Router pages and API routes
   mcp/            Hosted MCP endpoint (https://mcppedia.org/mcp)
 bots/             Data pipeline scripts, run on a schedule by GitHub Actions
 components/       React components
-lib/              Domain logic: scoring engine, validators, Supabase clients, MCP tools
+lib/              Domain logic: scoring engine, validators, database clients, MCP tools
 content/          Blog posts and guides
 data/             Generated data (comparison pairs and so on)
 cli/              `mcppedia` CLI (own npm package): audit a client config, install servers
@@ -224,7 +223,7 @@ Scheduled GitHub Actions keep the catalog fresh. Run any of them locally with `n
 |---|---|
 | Framework | [Next.js 16](https://nextjs.org) (App Router), React 19, TypeScript |
 | Styling | Tailwind CSS 4 |
-| Database and auth | [Supabase](https://supabase.com) (PostgreSQL) |
+| Database and auth | [Neon](https://neon.com) (PostgreSQL) |
 | Hosting | Cloudflare Workers via [@opennextjs/cloudflare](https://opennext.js.org/cloudflare) ([details](docs/CLOUDFLARE.md)) |
 | Security data | [OSV.dev](https://osv.dev) |
 | Server registry | [registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io) |

@@ -17,8 +17,8 @@ import { createClient } from '@supabase/supabase-js'
 import { spawn } from 'child_process'
 
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.NEXT_PUBLIC_NEON_DATA_API_URL!,
+  process.env.NEON_SERVICE_ROLE_KEY!
 )
 
 // --- Types ---

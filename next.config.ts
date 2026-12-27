@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === 'development'
 
+// The browser reads rows straight from the Neon Data API. Sign-in goes through
+// this origin (/api/auth), so the auth host needs no entry.
+const dataApiOrigin = process.env.NEXT_PUBLIC_NEON_DATA_API_URL
+  ? `${new URL(process.env.NEXT_PUBLIC_NEON_DATA_API_URL).origin} `
+  : ''
+
 const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   images: {
@@ -51,7 +57,7 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
-          { key: 'Content-Security-Policy', value: `default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com${isDev ? " 'unsafe-eval'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com https://api.npmjs.org https://cloudflareinsights.com; frame-ancestors 'none';` },
+          { key: 'Content-Security-Policy', value: `default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com${isDev ? " 'unsafe-eval'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ${dataApiOrigin}https://api.github.com https://api.npmjs.org https://cloudflareinsights.com; frame-ancestors 'none';` },
         ],
       },
       {

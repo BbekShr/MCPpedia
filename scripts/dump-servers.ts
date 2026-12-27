@@ -38,8 +38,8 @@ const ADVISORY_FIELDS = [
 ].join(', ')
 
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.NEXT_PUBLIC_NEON_DATA_API_URL!,
+  process.env.NEON_SERVICE_ROLE_KEY!
 )
 
 function trim(text: string | null | undefined, max: number): string | null {

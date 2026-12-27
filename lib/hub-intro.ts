@@ -34,7 +34,7 @@ export interface HubLeader {
 // statement timeout — the same reason /category/[category] uses one — while the
 // filtered counts are small enough to run exact and ride the score index.
 async function fetchAggregates(categories: string[]): Promise<HubAggregates | null> {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEXT_PUBLIC_NEON_ANON_KEY) return null
   const supabase = createPublicClient()
   const base = () =>
     supabase

@@ -34,8 +34,8 @@ jobs:
         id: prep
         run: npx tsx bots/generate-blog.ts --prepare
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       # 2) Generate each planned article with Claude. CLAUDE_CODE_OAUTH_TOKEN
       #    holds either a subscription token from `claude setup-token` (Pro/Max,
@@ -108,8 +108,8 @@ jobs:
         continue-on-error: true
         run: npx tsx bots/generate-blog.ts --finalize
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       # 4) Fallback. If the model wrote nothing — expired token, API outage,
       #    empty output — build the same planned articles from catalog data via
@@ -127,8 +127,8 @@ jobs:
           echo "::warning title=Blog fell back to templates::The Claude step produced no article. Run the Verify Claude Token workflow — the token is the usual cause."
           npx tsx bots/generate-blog.ts --render
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
 
       - name: Commit and push new posts
         if: steps.prep.outputs.job_count == '1' || steps.prep.outputs.job_count == '2'

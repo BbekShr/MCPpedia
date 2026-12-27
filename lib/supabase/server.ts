@@ -1,33 +1,45 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createClient as createDataClient } from '@supabase/supabase-js'
+import type { DataClient } from './types'
+import { headers } from 'next/headers'
+import { fetchSession } from '@/lib/auth/server'
+import type { Session, User } from '@/lib/auth/session'
 
-export async function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+type ServerClient = DataClient & {
+  auth: { getUser(): Promise<{ data: { user: User | null }; error: { message: string } | null }> }
+}
 
-  if (!supabaseUrl || !supabaseKey) {
+/** Per-request client that acts as the signed-in visitor (or anon). */
+export async function createClient(): Promise<ServerClient> {
+  const url = process.env.NEXT_PUBLIC_NEON_DATA_API_URL
+  const key = process.env.NEXT_PUBLIC_NEON_ANON_KEY
+
+  if (!url || !key) {
     // Return a mock client for build time
     return createMockClient()
   }
 
-  const cookieStore = await cookies()
+  const cookieHeader = (await headers()).get('cookie')
+  let session: Promise<Session | null> | undefined
+  const getSession = () => (session ??= fetchSession(cookieHeader))
 
-  return createServerClient(supabaseUrl, supabaseKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll()
+  return Object.assign(
+    createDataClient(url, key, {
+      // Null falls back to the anon key.
+      accessToken: async () => (await getSession().catch(() => null))?.token ?? null,
+    }),
+    {
+      auth: {
+        async getUser() {
+          try {
+            return { data: { user: (await getSession())?.user ?? null }, error: null }
+          } catch (err) {
+            console.error('session check failed:', err)
+            return { data: { user: null }, error: { message: String(err) } }
+          }
+        },
       },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          )
-        } catch {
-          // The `setAll` method was called from a Server Component.
-        }
-      },
-    },
-  })
+    }
+  ) as unknown as ServerClient
 }
 
 function createMockClient() {
@@ -53,15 +65,6 @@ function createMockClient() {
     rpc: () => Promise.resolve(emptyResponse),
     auth: {
       getUser: () => Promise.resolve({ data: { user: null }, error: null }),
-      signInWithOAuth: () => Promise.resolve({ data: null, error: null }),
-      signOut: () => Promise.resolve({ error: null }),
-      exchangeCodeForSession: () => Promise.resolve({ data: null, error: null }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
-    channel: () => ({
-      on: () => ({ subscribe: () => ({}) }),
-      subscribe: () => ({}),
-    }),
-    removeChannel: () => {},
-  } as ReturnType<typeof createServerClient>
+  } as unknown as ServerClient
 }

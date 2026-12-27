@@ -160,7 +160,7 @@ export default async function AnalyticsPage() {
   // exactly like createPublicClient(). Server component only — the service key
   // never reaches the client. Falls back to the anon client when the service
   // key is absent (local dev without secrets → mock client → empty render).
-  const supabase = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const supabase = process.env.NEON_SERVICE_ROLE_KEY
     ? createAdminClient('analytics')
     : createPublicClient()
 

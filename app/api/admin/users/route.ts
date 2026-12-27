@@ -18,22 +18,14 @@ import { createAdminClient } from '@/lib/supabase/admin'
  *     the table's current size, but not free. The 7/30/90-day totals are
  *     head-only exact counts; only the per-day chart pulls rows, and that
  *     pull is capped by PostgREST `max_rows` (see SIGNUP_ROW_CAP).
- *   - Sign-in recency comes from the GoTrue admin API, because
- *     `auth.users.last_sign_in_at` is not reachable through PostgREST at all
- *     (the `auth` schema is not exposed). There is no per-event sign-in
- *     history anywhere in this database — GoTrue keeps only the LAST sign-in
- *     per user — so we report "active in the last N days", which is the
- *     honest metric that data supports. A true sign-in *trend* would need a
- *     new events table; see the note in the UI.
+ *   - Sign-in recency comes from the `sign_in_recency()` SQL function, because
+ *     the `auth` schema is not exposed through the Data API. Only the LAST
+ *     sign-in per user is kept, so we report "active in the last N days",
+ *     which is the honest metric that data supports. A true sign-in *trend*
+ *     would need a new events table; see the note in the UI.
  */
 
 const DAY_MS = 86_400_000
-
-// Cap the GoTrue pagination so a future large user base cannot turn this
-// route into an unbounded fan-out. If the cap is hit we say so rather than
-// reporting a silently truncated count as if it were complete.
-const AUTH_PAGE_SIZE = 1000
-const AUTH_MAX_PAGES = 10
 
 // PostgREST `max_rows` (supabase/config.toml) silently clamps every response
 // to 1000 rows, the service-role client included. The per-day series is
@@ -104,7 +96,7 @@ export async function GET() {
 
   const recentProfiles = series.data || []
   // Compare against the exact count, not the constant: the hosted project's
-  // max_rows lives in the Supabase dashboard and may be lower than 1000.
+  // max_rows lives in the Neon console and may be lower than 1000.
   const signupsTruncated = (c90.count ?? 0) > recentProfiles.length
 
   // Pre-seed every day in the window at 0 so days with no signups render as a
@@ -118,36 +110,10 @@ export async function GET() {
     if (day in signupsByDay) signupsByDay[day] += 1
   }
 
-  // Sign-in recency from GoTrue.
-  let signedInLast24h = 0
-  let signedInLast7d = 0
-  let signedInLast30d = 0
-  let neverSignedIn = 0
-  let authScanned = 0
-  let authTruncated = false
-  let authError: string | null = null
-
-  for (let page = 1; page <= AUTH_MAX_PAGES; page++) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: AUTH_PAGE_SIZE })
-    if (error) {
-      authError = error.message
-      break
-    }
-    const users = data?.users || []
-    for (const u of users) {
-      authScanned += 1
-      if (!u.last_sign_in_at) {
-        neverSignedIn += 1
-        continue
-      }
-      const age = now - new Date(u.last_sign_in_at).getTime()
-      if (age <= DAY_MS) signedInLast24h += 1
-      if (age <= 7 * DAY_MS) signedInLast7d += 1
-      if (age <= 30 * DAY_MS) signedInLast30d += 1
-    }
-    if (users.length < AUTH_PAGE_SIZE) break
-    if (page === AUTH_MAX_PAGES) authTruncated = true
-  }
+  // Sign-in recency (see sign_in_recency() in supabase/migrations).
+  const { data: activity, error: authError } = await admin
+    .rpc('sign_in_recency')
+    .single<{ total: number; last_24h: number; last_7d: number; last_30d: number; never: number }>()
 
   return NextResponse.json({
     totalUsers: totalUsers ?? 0,
@@ -163,14 +129,14 @@ export async function GET() {
         .map(([date, count]) => ({ date, count })),
     },
     activity: authError
-      ? { error: authError }
+      ? { error: authError.message }
       : {
-          scanned: authScanned,
-          truncated: authTruncated,
-          signedInLast24h,
-          signedInLast7d,
-          signedInLast30d,
-          neverSignedIn,
+          scanned: activity.total,
+          truncated: false,
+          signedInLast24h: activity.last_24h,
+          signedInLast7d: activity.last_7d,
+          signedInLast30d: activity.last_30d,
+          neverSignedIn: activity.never,
         },
   })
 }

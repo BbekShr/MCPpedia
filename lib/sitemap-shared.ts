@@ -224,7 +224,7 @@ async function probeSeoColumns(supabase: {
 export async function getServerChunkCount(): Promise<number> {
   // Same trigger as the mock client in lib/supabase/public.ts: with no env there
   // is no database to ask (env-less CI build), which is not a failure.
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEON_SERVICE_ROLE_KEY) {
     return MIN_SERVER_CHUNKS
   }
   const { createAdminClient } = await import('./supabase/admin')
@@ -364,7 +364,7 @@ function asWalkError(error: { message?: string }): Error {
 // O(n²) across a shard and blew Vercel's 60s per-route prerender budget as soon
 // as a fourth shard pushed the last one to offset 30,000.
 export async function fetchServerChunk(chunkIndex: number): Promise<SitemapEntry[]> {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEXT_PUBLIC_NEON_DATA_API_URL || !process.env.NEON_SERVICE_ROLE_KEY) {
     return []
   }
   const { createAdminClient } = await import('./supabase/admin')

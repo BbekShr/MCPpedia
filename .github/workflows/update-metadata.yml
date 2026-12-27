@@ -16,8 +16,8 @@ jobs:
       - run: npm ci
       - run: npx tsx bots/update-metadata.ts
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
+          NEON_SERVICE_ROLE_KEY: ${{ secrets.NEON_SERVICE_ROLE_KEY }}
           GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
           # Lets the bot refresh /s/<slug> when a star change flips its indexability.
           SITE_URL: ${{ vars.SITE_URL || 'https://mcppedia.org' }}

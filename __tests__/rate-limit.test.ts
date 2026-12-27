@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key'
+  process.env.NEON_SERVICE_ROLE_KEY = 'test-key'
 })
 
 function mockRpc(response: { data?: unknown; error?: unknown }) {
@@ -43,7 +43,7 @@ describe('checkRateLimit', () => {
   })
 
   it('falls open if service role key is missing (local dev)', async () => {
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    delete process.env.NEON_SERVICE_ROLE_KEY
     const r = await checkRateLimit('k', 3, 60_000)
     expect(r.allowed).toBe(true)
     expect(createAdminClient).not.toHaveBeenCalled()

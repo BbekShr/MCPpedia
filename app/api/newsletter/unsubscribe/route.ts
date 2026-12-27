@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const { searchParams } = new URL(request.url)
   const token = searchParams.get('token')
 
-  if (!token || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!token || !process.env.NEON_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   }
 

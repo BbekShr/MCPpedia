@@ -2,7 +2,7 @@ import { config } from 'dotenv'
 config({ path: '.env.local' })
 
 import { createClient } from '@supabase/supabase-js'
-const s = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+const s = createClient(process.env.NEXT_PUBLIC_NEON_DATA_API_URL!, process.env.NEON_SERVICE_ROLE_KEY!)
 
 const enrichments = [
   {

@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const { email, product, note } = parsed.data
 
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEON_SERVICE_ROLE_KEY) {
     return NextResponse.json({ ok: true })
   }
 

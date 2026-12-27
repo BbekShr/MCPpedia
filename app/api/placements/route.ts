@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unknown category' }, { status: 400 })
   }
 
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!process.env.NEON_SERVICE_ROLE_KEY) {
     return NextResponse.json({ placements: [] }, { headers: HEADERS })
   }
 

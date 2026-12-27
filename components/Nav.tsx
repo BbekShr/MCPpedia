@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import ThemeToggle from './ThemeToggle'
 import BlinkLogo from './BlinkLogo'
 import NotificationBell from './NotificationBell'
-import type { User } from '@supabase/supabase-js'
+import type { User } from '@/lib/auth/session'
 import { Icon } from '@/components/ui/icons'
 import { SUPPORT_URL } from '@/lib/constants'
 

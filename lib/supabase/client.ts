@@ -1,17 +1,24 @@
-import { createBrowserClient } from '@supabase/ssr'
+import { createClient as createDataClient, type SupabaseClient } from '@supabase/supabase-js'
+import { browserAuth, getSession } from '@/lib/auth/browser'
 
-export function createClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+type BrowserClient = Omit<SupabaseClient, 'auth'> & { auth: typeof browserAuth }
 
-  if (!url || !key) {
-    // During build time, return a no-op client
-    // The actual client will be created at runtime in the browser
-    return createBrowserClient(
-      'https://placeholder.supabase.co',
-      'placeholder-key'
-    )
-  }
+let client: BrowserClient | undefined
 
-  return createBrowserClient(url, key)
+/**
+ * Browser client: Neon Data API for rows, Neon Auth for sign-in. One shared
+ * instance, because components call this on every render and list it in effect
+ * dependencies.
+ */
+export function createClient(): BrowserClient {
+  return (client ??= Object.assign(
+    createDataClient(
+      // Placeholders keep env-less builds working; no request is made there.
+      process.env.NEXT_PUBLIC_NEON_DATA_API_URL || 'https://placeholder.invalid',
+      process.env.NEXT_PUBLIC_NEON_ANON_KEY || 'placeholder-key',
+      // Null falls back to the anon key.
+      { accessToken: async () => (await getSession().catch(() => null))?.token ?? null }
+    ),
+    { auth: browserAuth }
+  ) as unknown as BrowserClient)
 }
