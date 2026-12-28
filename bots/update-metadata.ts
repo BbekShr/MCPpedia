@@ -14,11 +14,16 @@ config({ path: '.env.local' })
 import { createAdminClient } from './lib/supabase'
 import { BotRun } from './lib/bot-run'
 import { getRepo } from './lib/github'
-import { crossesIndexFloor, revalidatePaths } from './lib/revalidate'
+import { revalidatePaths } from './lib/revalidate'
+import { hasAdoption } from '../lib/seo'
+import { fetchNpmDownloads } from '../lib/npm'
 import { isDeniedNpmPackage, isImplausibleDownloadCount } from '../lib/npm-package-denylist'
 import { npmPackageBelongsToRepo } from '../lib/npm-ownership'
 
 const supabase = createAdminClient('bot-update-metadata')
+
+/** Changed pages to collect before asking the site to rebuild them. */
+const REVALIDATE_BATCH = 10
 
 function computeHealth(pushedAt: string | null, archived: boolean): string {
   if (archived) return 'archived'
@@ -36,19 +41,6 @@ function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
   return { owner: match[1], repo: match[2].replace(/\.git$/, '') }
 }
 
-async function fetchNpmDownloads(packageName: string): Promise<number> {
-  try {
-    const res = await fetch(
-      `https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(packageName)}`
-    )
-    if (!res.ok) return 0
-    const data = await res.json()
-    return data.downloads || 0
-  } catch {
-    return 0
-  }
-}
-
 async function main() {
   const run = await BotRun.start('update-metadata')
   try {
@@ -63,7 +55,7 @@ async function main() {
   while (true) {
     const { data: batch, error: batchError } = await supabase
       .from('servers')
-      .select('id, slug, github_url, github_stars, npm_package, is_archived, license')
+      .select('id, slug, github_url, github_stars, npm_package, npm_weekly_downloads, is_archived, license')
       .not('github_url', 'is', null)
       // Stalest-first, not id-first: this loop does not reliably finish in one
       // run (GitHub-hosted runners hard-cap a job at 6h, and the catalog has
@@ -151,9 +143,13 @@ async function main() {
     // `chrome-devtools-mcp` (denylisted because other rows mis-claim it) and
     // `@playwright/mcp` (~9.7M/wk, over the ceiling).
     let downloads = 0
+    let npmFailed = false
     const ownPackage = npmPackageBelongsToRepo(server.npm_package, server.github_url)
     if (server.npm_package && (ownPackage || !isDeniedNpmPackage(server.npm_package))) {
-      downloads = await fetchNpmDownloads(server.npm_package)
+      // No answer from npm is not zero downloads: keep what we had.
+      const fetched = await fetchNpmDownloads(server.npm_package)
+      npmFailed = fetched === null
+      downloads = fetched ?? server.npm_weekly_downloads ?? 0
       // A figure this large did not come from this server: the package name was
       // scraped off a README's tooling line. Store 0 rather than the number,
       // so the row cannot rank on it even before extract-install-info clears
@@ -171,7 +167,7 @@ async function main() {
       ? (Date.now() - new Date(repo.pushed_at).getTime()) / (1000 * 60 * 60 * 24)
       : Infinity
     const shouldAutoArchive = repo.archived || (
-      daysSinceCommit > 730 && repo.stargazers_count === 0 && downloads === 0
+      daysSinceCommit > 730 && repo.stargazers_count === 0 && downloads === 0 && !npmFailed
     )
 
     // Only archive forward — never unarchive here. Otherwise we clobber
@@ -195,7 +191,14 @@ async function main() {
     }
 
     const newStars = attribution.attribute ? repo.stargazers_count : 0
-    if (crossesIndexFloor(server.github_stars, newStars)) crossedFloor.push(`/s/${server.slug}`)
+    // Archiving counts on its own: it also hides servers that a person vouched
+    // for, which have no adoption to lose.
+    const newlyArchived = shouldAutoArchive && !server.is_archived
+    const crossed = newlyArchived || hasAdoption(server) !== hasAdoption({
+      ...server,
+      github_stars: newStars,
+      npm_weekly_downloads: downloads,
+    })
 
     const updates: Record<string, unknown> = {
       github_stars: newStars,
@@ -227,6 +230,10 @@ async function main() {
       errors++
     } else {
       updated++
+      // Pages whose indexability just changed must not keep an old robots tag.
+      // Sent as we go: this run usually hits the 6h job limit before its end.
+      if (crossed) crossedFloor.push(`/s/${server.slug}`)
+      if (crossedFloor.length >= REVALIDATE_BATCH) await revalidatePaths(crossedFloor.splice(0))
     }
 
     // Rate limit
@@ -239,7 +246,6 @@ async function main() {
 
   run.addProcessed(servers.length)
   run.addUpdated(updated)
-  // Pages whose indexability just changed must not keep a 30-day-old robots tag.
   await revalidatePaths(crossedFloor)
 
   run.setSummary({ updated, errors, starsWithheld })

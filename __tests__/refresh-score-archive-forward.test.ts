@@ -24,6 +24,8 @@ const { calls, authUser } = harness
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: harness.createClient }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: harness.createAdminClient }))
+// The real module calls next/cache and reads data/comparison-pairs.json off disk.
+vi.mock('@/lib/revalidate', () => ({ revalidateServer: () => {} }))
 vi.mock('@/lib/rate-limit', () => ({
   rateLimitUser: async () => ({ allowed: true, remaining: 29, resetAt: Date.now() + 1000 }),
 }))

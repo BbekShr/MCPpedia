@@ -13,20 +13,9 @@ import {
 import { deriveDangerousPatternCount, deriveInjectionRisk } from '@/lib/security-columns'
 import { mergeScoresOnOsvFailure } from '@/lib/score-merge'
 import { reconcileAdvisories } from '@/lib/advisories'
+import { fetchNpmDownloads } from '@/lib/npm'
+import { revalidateServer } from '@/lib/revalidate'
 import type { Tool } from '@/lib/types'
-
-async function fetchNpmDownloads(packageName: string): Promise<number> {
-  try {
-    const res = await fetch(
-      `https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(packageName)}`
-    )
-    if (!res.ok) return 0
-    const data = await res.json()
-    return data.downloads || 0
-  } catch {
-    return 0
-  }
-}
 
 export async function POST(
   _request: Request,
@@ -111,15 +100,18 @@ export async function POST(
   }
 
   // Refresh npm downloads
-  let downloads = server.npm_weekly_downloads || 0
-  if (server.npm_package) {
-    downloads = await fetchNpmDownloads(server.npm_package)
+  const downloads = server.npm_package ? await fetchNpmDownloads(server.npm_package) : null
+  if (downloads !== null) {
     await supabase
       .from('servers')
       .update({ npm_weekly_downloads: downloads })
       .eq('id', server.id)
     server.npm_weekly_downloads = downloads
   }
+
+  // Stars, downloads and archiving decide the page's robots tag. Refresh here as
+  // well as after the scores, because the scoring calls below can throw.
+  revalidateServer(slug)
 
   // 2. Recompute all scores
   const tools = (server.tools || []) as Tool[]
@@ -235,6 +227,9 @@ export async function POST(
     // closeOn rationale in lib/advisories.ts.
     await reconcileAdvisories(supabase, server.id, security.advisories, security.scan_status, 'success')
   }
+
+  // The scores are printed on the page.
+  revalidateServer(slug)
 
   // Report the scan outcome: on a failed OSV scan the caller is looking at a
   // preserved (or CVE-blind) security component, not a fresh verdict.

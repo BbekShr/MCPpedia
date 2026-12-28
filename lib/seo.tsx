@@ -1,5 +1,6 @@
 import { SITE_NAME, SITE_URL, SITE_DESCRIPTION, CATEGORY_LABELS, type Category } from './constants'
 import { normalizeServerName } from './server-name'
+import { looksLikeMcpPackage, npmPackageBelongsToRepo } from './npm-ownership'
 import type { Server } from './types'
 import type { BlogMeta } from './blog'
 
@@ -29,12 +30,22 @@ import type { BlogMeta } from './blog'
 // no public repo to star). Measured 2026-12-03: 4,260 rows pass, 4,250 of them
 // on the stars clause.
 //
+// Downloads count as adoption too (2026-12-27). Stars alone hid servers people
+// clearly use: a package in a monorepo gets no stars (lib/star-attribution), so
+// Context7, at 1.3M downloads a week, was noindex. Only downloads of the server's
+// OWN MCP package count, because most large figures in the catalog belong to a
+// package scraped off someone else's README line. About 280 more rows pass.
+//
 // Pages that fail stay live and reachable, with `noindex, follow`.
 export const INDEX_MIN_STARS = 10
+export const INDEX_MIN_WEEKLY_DOWNLOADS = 1000
 
 export interface IndexableServerFields {
   description?: string | null
   github_stars?: number | null
+  github_url?: string | null
+  npm_package?: string | null
+  npm_weekly_downloads?: number | null
   is_archived?: boolean | null
   review_count?: number | null
   community_verified?: boolean | null
@@ -46,6 +57,9 @@ export interface IndexableServerFields {
 export const INDEXABLE_FIELD_LIST = [
   'description',
   'github_stars',
+  'github_url',
+  'npm_package',
+  'npm_weekly_downloads',
   'is_archived',
   'review_count',
   'community_verified',
@@ -53,6 +67,21 @@ export const INDEXABLE_FIELD_LIST = [
 ] as const
 
 export const INDEXABLE_FIELDS = INDEXABLE_FIELD_LIST.join(', ')
+
+type AdoptionFields = Pick<
+  IndexableServerFields,
+  'github_stars' | 'github_url' | 'npm_package' | 'npm_weekly_downloads'
+>
+
+/** Does anyone use this server? The part of the gate that bots change. */
+export function hasAdoption(server: AdoptionFields): boolean {
+  if ((server.github_stars ?? 0) >= INDEX_MIN_STARS) return true
+  return (
+    (server.npm_weekly_downloads ?? 0) >= INDEX_MIN_WEEKLY_DOWNLOADS &&
+    npmPackageBelongsToRepo(server.npm_package, server.github_url) &&
+    looksLikeMcpPackage(server.npm_package, server.github_url)
+  )
+}
 
 export function isServerIndexable(server: IndexableServerFields): boolean {
   if (server.is_archived) return false
@@ -62,7 +91,7 @@ export function isServerIndexable(server: IndexableServerFields): boolean {
   if (server.publisher_verified) return true
 
   const described = (server.description ?? '').trim().length > 0
-  return described && (server.github_stars ?? 0) >= INDEX_MIN_STARS
+  return described && hasAdoption(server)
 }
 
 // ── JSON-LD Script Component ────────────────────────────────────────
