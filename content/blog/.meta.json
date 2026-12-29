@@ -1,5 +1,5 @@
 {
-  "lastRoundupDate": "2026-12-22",
+  "lastRoundupDate": "2026-12-29",
   "lastSpotlightSlugs": [
     "tachyon",
     "io-mailtrap-mcp",
@@ -220,10 +220,11 @@
     "CVE-2026-73417"
   ],
   "weeklyPickSlugs": [
+    "io-github-hanishrao-collective-ai-tools",
     "ai-botdirectory-botdirectory",
     "google-analytics-mcp"
   ],
-  "lastFindingKey": "tools-listed",
+  "lastFindingKey": "no-repo",
   "lastStudyKey": "maintenance",
   "studyHistory": {
     "maintenance": {

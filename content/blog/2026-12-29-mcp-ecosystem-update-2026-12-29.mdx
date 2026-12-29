@@ -1,0 +1,72 @@
+---
+title: "MCP Ecosystem Update — 2026-12-29"
+description: "Latest updates from the MCP ecosystem."
+hook: ""
+date: "2026-12-29"
+tags: ["weekly","server-pick","security"]
+category: "weekly-roundup"
+featuredServers: ["io-github-hanishrao-collective-ai-tools","google-analytics-mcp","ai-botdirectory-botdirectory","io-github-evermind-ai-everos","stashbase","godot-mcp-native","hotclip","resend-mcp"]
+---
+## io.github.hanishrao/collective-ai-tools: one search for AI tools, MCP servers, prompts, and skills
+
+Most weeks you pick one MCP server because it does one job well. This one is different: it lets you search four separate catalogs (AI tools, MCP servers, prompts, and agent skills) from inside your client, without opening four browser tabs. If you're the kind of developer who keeps a mental shortlist of "what tool handles X" across tabs and bookmarks, this collapses that into queries your assistant can run for you.
+
+<KeyFindings>
+- The server carries 7 tools, and all 7 read as genuine callable tools rather than scraped document headings, which is unusual for a newer catalog entry.
+- It scores 86/100 overall, with a full 30/30 on the security sub-score.
+- It requires no API key and runs over HTTP, so setup is a single remote config entry rather than a local process to manage.
+</KeyFindings>
+
+The core idea is a community-reviewed index with checked pricing tiers, so when you ask "what's a free alternative to X" you get an answer someone actually verified rather than a marketing claim. Here's what the tools do:
+
+- **search_tools** — searches the AI tools index itself, with pricing tiers (free, freemium, paid, open source) checked during community review. Results cite a listing URL, so you can verify the claim yourself.
+- **get_tool** — pulls the full listing for one tool by id or exact name, including when its pricing was last checked.
+- **compare_tools** — puts 2 to 5 tools side by side on pricing, categories, use cases, and limitations. Useful when you're choosing between near-identical options.
+- **get_leaderboard** — a community-voted ranking of top AI tools. It reports rank only, not vote totals, which the server treats as intentionally unpublished.
+- **find_mcp_server** — searches the MCP server catalog itself by query, category, or language, returning GitHub stars and listing links.
+
+Install it if you're evaluating tools or MCP servers regularly and want pricing and comparison data without leaving your assistant. Skip it if you only need one specific integration (say, a database or a ticketing system) — this is a directory and comparison layer, not a server that does work on your behalf.
+
+<ServerCardMini slug="io-github-hanishrao-collective-ai-tools" name="io.github.hanishrao/collective-ai-tools" score="86" tools="7" />
+
+```json
+{
+  "claude-desktop": {
+    "mcpServers": {
+      "io-github-hanishrao-collective-ai-tools": {
+        "args": [
+          "mcp-remote",
+          "https://mcp.aicarvideo.com/mcp."
+        ],
+        "command": "npx"
+      }
+    }
+  }
+}
+```
+
+### Also worth a look
+
+[Google Analytics MCP](/s/google-analytics-mcp) lets Claude or Gemini query GA4 reports, realtime data, and account/property info directly, with 13 tools and 4,066 GitHub stars behind it. [ai.botdirectory/botdirectory](/s/ai-botdirectory-botdirectory) is a similar search-and-sync layer, but for ready-to-use AI agent prompts instead of tools.
+
+## What to patch
+
+113 critical or high advisories landed on active servers in the last 7 days, spread across 78 servers, split 61 critical and 52 high. Here's what matters if you're already running one of these.
+
+[io.github.EverMind-AI/everos](/s/io-github-evermind-ai-everos) (14,222 stars) has 2 high-severity path traversal advisories: one in the memory-add API via an unvalidated sender_id, fixed in 1.0.1, and one in knowledge document upload via an unvalidated filename, fixed in 1.1.4. If you run EverOS, update to at least 1.1.4.
+
+[Stashbase](/s/stashbase) (1,581 stars), [Hotclip](/s/hotclip) (624 stars), and [Resend Mcp](/s/resend-mcp) (592 stars) all carry the same critical advisory: a pnpm v12 global-virtual-store escape where a dependency manifest version string allows path traversal and writes files outside the store, fixed in pnpm 12.10.0. This isn't a bug in any of these three servers specifically, it's their build tooling. If you build or deploy with pnpm 12, update it regardless of which of these you run.
+
+[Godot MCP Native](/s/godot-mcp-native) (918 stars) has 2 high-severity advisories in mcp-remote: one around SSE bearer-token origin binding that the advisory says needs a validity review, and one that allows blind SSRF via OAuth authorization-server metadata. Neither has a fixed version yet, so there's nothing to upgrade to today. I'd treat this as a reason to watch the mcp-remote repo rather than a reason to stop using Godot MCP Native.
+
+## One number
+
+65,455 of the 107,484 active servers in the catalog, 61%, have no linked GitHub repository.
+
+I think this is the single most useful filter most people aren't using. A server with no repo has no commit history to check, no issue tracker to read before installing, and no way for anyone (including us) to compute real security or maintenance signals for it. That doesn't mean all 65,455 are bad, but it does mean you're trusting the listing text alone. When you're choosing between two servers that do the same thing, I'd treat a linked repo as close to a hard requirement, not a nice-to-have.
+
+<StatGrid>
+<Stat value="61%" label="of active servers link no GitHub repo" />
+</StatGrid>
+
+Check whether the MCP server you're about to install links a GitHub repo before you add it, not after.

@@ -1,5 +1,29 @@
 [
   {
+    "slug": "2026-12-29-mcp-ecosystem-update-2026-12-29",
+    "title": "MCP Ecosystem Update — 2026-12-29",
+    "description": "Latest updates from the MCP ecosystem.",
+    "hook": "Latest updates from the MCP ecosystem.",
+    "date": "2026-12-29",
+    "tags": [
+      "weekly",
+      "server-pick",
+      "security"
+    ],
+    "category": "weekly-roundup",
+    "featuredServers": [
+      "io-github-hanishrao-collective-ai-tools",
+      "google-analytics-mcp",
+      "ai-botdirectory-botdirectory",
+      "io-github-evermind-ai-everos",
+      "stashbase",
+      "godot-mcp-native",
+      "hotclip",
+      "resend-mcp"
+    ],
+    "readingTime": 3
+  },
+  {
     "slug": "2026-12-26-critical-pnpm-path-traversal-bug-hits-5-mcp-servers-plus-two",
     "title": "Critical pnpm path-traversal bug hits 5 MCP servers, plus two mcp-remote CVEs on one 918-star server",
     "description": "A critical pnpm v12 install bug affects 5 cataloged MCP servers, and Godot MCP Native carries two separate high-severity mcp-remote advisories.",
