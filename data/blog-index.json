@@ -1,5 +1,20 @@
 [
   {
+    "slug": "2026-12-31-high-severity-prototype-pollution-found-in-redoc-cve-2024-57",
+    "title": "High-Severity Prototype Pollution Found in Redoc (CVE-2024-57083)",
+    "description": "A high-severity DoS flaw in Redoc's Module.mergeObjects affects versions 2.2.0 and earlier on a server with 26,084 GitHub stars.",
+    "hook": "CVE-2024-57083 is a high-severity prototype pollution bug in Redoc 2.2.0 and earlier that can crash the process via a crafted payload, and no patched version is listed yet.",
+    "date": "2026-12-31",
+    "tags": [
+      "security",
+      "cve",
+      "advisory"
+    ],
+    "category": "security-alert",
+    "featuredServers": [],
+    "readingTime": 2
+  },
+  {
     "slug": "2026-12-29-mcp-ecosystem-update-2026-12-29",
     "title": "MCP Ecosystem Update — 2026-12-29",
     "description": "Latest updates from the MCP ecosystem.",
