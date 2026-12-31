@@ -17,7 +17,7 @@ import {
   type ParsedRegistryServer,
   type SkipReason,
 } from '../lib/registry-schema'
-import { buildLinkedRowRefresh, ownsRowLinkedByOtherEntry, type LinkedRowCurrent } from '../lib/sync-registry-refresh'
+import { buildLinkedRowRefresh, createStampBatcher, ownsRowLinkedByOtherEntry, type LinkedRowCurrent } from '../lib/sync-registry-refresh'
 
 /** Mirrors the per-page retry in bots/lib/supabase.ts `fetchAllRows`. */
 const PAGE_FETCH_ATTEMPTS = 3
@@ -389,6 +389,14 @@ async function main() {
   let fieldRefreshes = 0
   let transferSkipped = 0
 
+  const stamps = createStampBatcher(async ids => {
+    if (dryRun) return { error: null }
+    return await supabase
+      .from('servers')
+      .update({ registry_synced_at: new Date().toISOString(), registry_verified: true })
+      .in('id', ids)
+  })
+
   for (const parsed of registryServers) {
     const githubUrl = parsed.githubUrl
     const stamp = { registry_synced_at: new Date().toISOString(), registry_verified: true }
@@ -402,27 +410,29 @@ async function main() {
     const existingRow = existingRowIds.get(parsed.registryId)
     if (existingRow) {
       const refresh = buildLinkedRowRefresh(existingRow, parsed, existingUrls)
-      const { error } = dryRun
-        ? { error: null }
-        : await supabase
-            .from('servers')
-            .update({ ...stamp, ...refresh.update })
-            .eq('id', existingRow.id)
-      // The counters used to increment regardless of the result, so a summary of
-      // "updated: 39000" could describe zero writes landing.
-      if (error) {
-        console.error(`  Error refreshing ${parsed.registryId}: ${error.message}`)
-        writeFailures++
+      if (refresh.changedFields.length === 0) {
+        await stamps.add(existingRow.id)
       } else {
-        updated++
-        if (refresh.changedFields.length > 0) {
+        const { error } = dryRun
+          ? { error: null }
+          : await supabase
+              .from('servers')
+              .update({ ...stamp, ...refresh.update })
+              .eq('id', existingRow.id)
+        // The counters used to increment regardless of the result, so a summary of
+        // "updated: 39000" could describe zero writes landing.
+        if (error) {
+          console.error(`  Error refreshing ${parsed.registryId}: ${error.message}`)
+          writeFailures++
+        } else {
+          updated++
           fieldRefreshes++
           console.log(`  ${dryRun ? '[dry-run] Would refresh' : 'Refreshed'} ${parsed.registryId}: ${refresh.changedFields.join(', ')}`)
+          // Keep the in-memory snapshot current — a registry `name` repeating
+          // later in this same run must see the fields it just wrote, not the
+          // pre-refresh row (mirrors the existing insert-path absorb below).
+          existingRowIds.set(parsed.registryId, { ...existingRow, ...refresh.update })
         }
-        // Keep the in-memory snapshot current — a registry `name` repeating
-        // later in this same run must see the fields it just wrote, not the
-        // pre-refresh row (mirrors the existing insert-path absorb below).
-        existingRowIds.set(parsed.registryId, { ...existingRow, ...refresh.update })
       }
       if (refresh.transferSkippedCollision) {
         transferSkipped++
@@ -585,6 +595,10 @@ async function main() {
 
     await new Promise(r => setTimeout(r, 50))
   }
+
+  await stamps.flush()
+  updated += stamps.result.written
+  writeFailures += stamps.result.failed
 
   // Note: scores are computed by the dedicated compute-scores bot (runs at 5am UTC)
   // which uses real CVE scanning, token measurement, and README analysis.

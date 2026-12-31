@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   buildLinkedRowRefresh,
+  createStampBatcher,
   ownsRowLinkedByOtherEntry,
   type LinkedRowCurrent,
   type LinkedRowParsed,
@@ -298,5 +299,28 @@ describe('ownsRowLinkedByOtherEntry', () => {
 
   it('allows taking over a row whose entry is no longer in the registry', () => {
     expect(ownsRowLinkedByOtherEntry('store.scvd/old-name', 'store.scvd/tab', live)).toBe(false)
+  })
+})
+
+describe('createStampBatcher', () => {
+  it('writes full batches as they fill and the remainder on flush', async () => {
+    const calls: string[][] = []
+    const stamps = createStampBatcher(async ids => { calls.push(ids); return { error: null } }, 2)
+    for (const id of ['a', 'b', 'c', 'd', 'e']) await stamps.add(id)
+    expect(calls).toEqual([['a', 'b'], ['c', 'd']])
+    await stamps.flush()
+    await stamps.flush()
+    expect(calls).toEqual([['a', 'b'], ['c', 'd'], ['e']])
+    expect(stamps.result).toEqual({ written: 5, failed: 0 })
+  })
+
+  it('counts every row of a failed batch as failed and carries on', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let call = 0
+    const stamps = createStampBatcher(async () => ({ error: ++call === 1 ? { message: 'timeout' } : null }), 2)
+    for (const id of ['a', 'b', 'c']) await stamps.add(id)
+    await stamps.flush()
+    expect(stamps.result).toEqual({ written: 1, failed: 2 })
+    quiet.mockRestore()
   })
 })

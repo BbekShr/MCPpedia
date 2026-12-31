@@ -152,3 +152,41 @@ export function ownsRowLinkedByOtherEntry(
     && targetRegistryId !== parsedRegistryId
     && liveRegistryIds.has(targetRegistryId)
 }
+
+/** Matches the id-chunk size in bots/compute-scores.ts, well inside PostgREST's URL length budget. */
+export const STAMP_BATCH_SIZE = 100
+
+/**
+ * Collects rows that need nothing but the sync stamp and writes them a batch at
+ * a time. Most linked rows are unchanged on any given night, and one request
+ * per row was ~85k requests and over four hours of database time per run.
+ */
+export function createStampBatcher(
+  write: (ids: string[]) => Promise<{ error: { message: string } | null }>,
+  size = STAMP_BATCH_SIZE
+) {
+  let pending: string[] = []
+  const result = { written: 0, failed: 0 }
+
+  async function flush(): Promise<void> {
+    if (pending.length === 0) return
+    const ids = pending
+    pending = []
+    const { error } = await write(ids)
+    if (error) {
+      console.error(`  Error stamping ${ids.length} unchanged rows: ${error.message}`)
+      result.failed += ids.length
+    } else {
+      result.written += ids.length
+    }
+  }
+
+  return {
+    result,
+    flush,
+    async add(id: string): Promise<void> {
+      pending.push(id)
+      if (pending.length >= size) await flush()
+    },
+  }
+}
